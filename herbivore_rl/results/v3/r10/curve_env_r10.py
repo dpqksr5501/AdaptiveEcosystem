@@ -71,7 +71,7 @@ def main(argv=None) -> int:
     todo = [j for j in jobs if not fresh(j[1], j[3])]
     while todo or running:
         while todo and len(running) < a.jobs:
-            k, o, c = todo.pop(0)
+            k, o, c, _ = todo.pop(0)
             running.append((k, o, subprocess.Popen(c, cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)))
         time.sleep(5)
         running = [(k, o, p) for k, o, p in running if p.poll() is None]
