@@ -100,6 +100,7 @@ def main(argv=None) -> int:
     ap.add_argument("--prey0", type=int, nargs=2, default=[8, 12], help="밀도 단계 첫 먹잇감 종마다 수 범위")
     ap.add_argument("--league-dir", default=None, help="상대 두뇌를 주기적으로 다시 읽을 폴더 (종_결정.npz)")
     ap.add_argument("--refresh-every", type=int, default=1_000_000)
+    ap.add_argument("--env", default="normal", help="환경 바뀜 (r10/envs.py: normal · drought · winter · hunters)")
     a = ap.parse_args(argv)
 
     import torch
@@ -124,7 +125,7 @@ def main(argv=None) -> int:
     overrides = {"shape": "flat", "water": "none"} if a.flat else None
     curriculum = {"decisions": a.curriculum, "size0": a.size0, "prey0": a.prey0} if a.curriculum > 0 else None
     env = R10VecEnv(a.species, cards, n_worlds=a.worlds, learner_cap=a.learner_cap, brains=brains, seed=a.seed,
-                    map_overrides=overrides, curriculum=curriculum)
+                    map_overrides=overrides, curriculum=curriculum, env=a.env)
     policy_cls = P.make_sb3_policy()
     if a.init:
         model = PPO.load(a.init, env=env, device="cpu", custom_objects={"policy_class": policy_cls, "learning_rate": a.lr})
@@ -138,7 +139,7 @@ def main(argv=None) -> int:
     meta_base = {"format": "r10-brain", "version": 1, "species": a.species, "io_hash": C.io_hash(), "card_sha": sha(card),
                  "trained_range": S.trained_range(card), "map_ranges_sha": sha(G.RANGES), "rules": dataclasses.asdict(W.Rules()),
                  "world_species": sorted(cards), "opponent_brains": sorted(brains), "league_dir": a.league_dir, "flat": a.flat, "git": git_sha(), "seed": a.seed,
-                 "curriculum": curriculum, "prey_by_body": sorted(env.prey)}
+                 "curriculum": curriculum, "prey_by_body": sorted(env.prey), "env": a.env}
     log = (out / f"{a.species}.log.jsonl").open("a", encoding="utf-8")
     t0 = time.time()
     n_start = int(model.num_timesteps)      # 이어 학습 시작 결정 수 (dps 는 이번 실행분만)

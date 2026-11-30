@@ -65,17 +65,22 @@ def main(argv=None) -> int:
     ap.add_argument("--curriculum", type=int, default=3_000_000)
     ap.add_argument("--seed0", type=int, default=1000)
     ap.add_argument("--dry", action="store_true")
+    ap.add_argument("--env", default="normal", help="환경 바뀜 (r10/envs.py) — 그 환경에서 이어 배움")
+    ap.add_argument("--learn", nargs="*", default=None, help="이 종들만 학습 (나머지는 --init-from 두뇌로 고정 상대). 기본: 모두")
     a = ap.parse_args(argv)
     species = [s for st in ORDER[:ORDER.index(a.stage) + 1] for s in STAGES[st]]
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     env = dict(os.environ, PYTHONUTF8="1")
     for i, sid in enumerate(species):
+        if a.learn is not None and sid not in a.learn:
+            continue
         card = json.loads((ROOT / "species" / f"{sid}.json").read_text(encoding="utf-8"))
         hunter = (card.get("combat", {}).get("kill_mass_ratio") or 0) > 0 and (card["diet"].get("meat") or 0) > 0
         cmd = [sys.executable, "-X", "utf8", str(HERE / "train_r10.py"), "--species", sid, "--only", *species,
                "--decisions", str(a.decisions), "--wall-hours", str(a.wall_hours), "--snapshot-every", str(a.snapshot_every),
-               "--league-dir", str(out), "--refresh-every", str(a.refresh_every), "--seed", str(a.seed0 + i), "--out", str(out)]
+               "--league-dir", str(out), "--refresh-every", str(a.refresh_every), "--seed", str(a.seed0 + i), "--out", str(out),
+               "--env", a.env]
         if hunter:
             cmd += ["--curriculum", str(a.curriculum), "--prey0", "4", "8"]
         init = first_found(a.init_from, sid, latest_zip)

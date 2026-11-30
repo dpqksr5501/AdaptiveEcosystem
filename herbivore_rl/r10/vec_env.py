@@ -12,6 +12,7 @@ from __future__ import annotations
 import numpy as np
 
 from r10 import contract as C
+from r10 import envs as E
 from r10 import mapgen as G
 from r10 import policy as P
 from r10 import rule_brain as RB
@@ -31,7 +32,8 @@ class R10VecEnv(VecEnv):
     def __init__(self, learner: str, cards: dict, n_worlds: int = 8, learner_cap: int = 8, other_cap: int = 6,
                  present_p: float = 0.75, unknown_max: int = 2, brains: dict | None = None, seed: int = 0,
                  renew_decisions: int = 2500, map_purpose: str = "train", map_seed0: int | None = None,
-                 map_overrides: dict | None = None, rules: W.Rules | None = None, curriculum: dict | None = None):
+                 map_overrides: dict | None = None, rules: W.Rules | None = None, curriculum: dict | None = None,
+                 env: str = "normal"):
         if learner not in cards:
             raise ValueError(f"learner {learner!r} not in cards {sorted(cards)}")
         self.learner = learner
@@ -51,10 +53,11 @@ class R10VecEnv(VecEnv):
         self.map_overrides = map_overrides
         self.rules = rules or W.Rules()
         self.curriculum = dict(curriculum) if curriculum else None
+        self.env = E.check(env)            # 환경 바뀜 (r10/envs.py): 맵 먹이 · 날씨 · 사냥꾼 마릿수. 'normal' 이면 예전과 같음
         self.prey = self._prey_ids()
         self.prey_cap = max(self.other_cap, int(self.curriculum["prey0"][1])) if self.curriculum else self.other_cap
-        self.slots = (self.learner_cap + self.other_cap * (len(cards) - 1 - len(self.prey)) + self.prey_cap * len(self.prey)
-                      + 2 * self.unknown_max)
+        self.slots = (self.learner_cap + sum((self.prey_cap if sid in self.prey else self.other_cap) * self._mult(sid)
+                                             for sid in cards if sid != learner) + 2 * self.unknown_max)
         self.n_renew = 0
         self.decisions = 0
         self._build()
@@ -82,6 +85,9 @@ class R10VecEnv(VecEnv):
                 if sid != self.learner and c["body"]["mass_kg"] <= lim
                 and any(me["medium"].get(k) and c["medium"].get(k) for k in ("ground", "swim", "fly"))}
 
+    def _mult(self, sid: str) -> int:
+        return E.count_mult(self.cards[sid], self.env)
+
     def progress(self) -> float:
         """밀도 단계 진행 0 → 1 (학습 칸 결정 수 기준)."""
         if not self.curriculum:
@@ -104,12 +110,14 @@ class R10VecEnv(VecEnv):
                 hi = int(round(self._lerp(cur["prey0"][1], self.other_cap)))
                 if self.rng.random() > self._lerp(1.0, self.present_p):
                     continue
-                ents.append((card, int(self.rng.integers(lo, max(lo, hi) + 1)), self.prey_cap))
+                m = self._mult(sid)
+                ents.append((card, int(self.rng.integers(lo, max(lo, hi) + 1)) * m, self.prey_cap * m))
                 ids.append(sid)
                 continue
             if self.rng.random() > self.present_p:
                 continue
-            ents.append((card, int(self.rng.integers(1, self.other_cap + 1)), self.prey_cap if sid in self.prey else self.other_cap))
+            m = self._mult(sid)
+            ents.append((card, int(self.rng.integers(1, self.other_cap + 1)) * m, (self.prey_cap if sid in self.prey else self.other_cap) * m))
             ids.append(sid)
         for u in range(int(self.rng.integers(0, self.unknown_max + 1))):
             uc = S.random_card(self.rng, u)
@@ -129,12 +137,13 @@ class R10VecEnv(VecEnv):
                 hi = int(round(self._lerp(self.curriculum["size0"][1], G.RANGES["size_m"][1])))
                 ov.setdefault("w", int(self.rng.integers(lo, hi + 1)))
                 ov.setdefault("h", int(self.rng.integers(lo, hi + 1)))
-            maps.append(G.make_map(seed, self.map_purpose, ov or None))
+            maps.append(E.apply_map(G.make_map(seed, self.map_purpose, ov or None), self.env))
             r, ids = self._roster()
             rosters.append(r)
             self.ids.append(ids)
         self.world = W.World(maps, rosters, slots=self.slots, seed=self.seed_ * 100003 + self.n_renew, rules=self.rules,
                              train=True, jitter=True)
+        E.apply_world(self.world, self.env)
         w = self.world
         self.learner_slots = np.concatenate([np.arange(k * w.S, k * w.S + self.learner_cap) for k in range(self.K)])
         w.respawn_wait[self.learner_slots] = 1
