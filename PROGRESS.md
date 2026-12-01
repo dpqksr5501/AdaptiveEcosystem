@@ -1,5 +1,9 @@
 # 먹이와 풀 표현 개발 진행
 
+## 2026-12-01 최신 팀 브랜치 통합
+
+`codex/social-shelter-handoff`에 PR #28의 `main`, 송해찬 님의 섬 확장과 야간 환경, 장원준 님의 1102 사슴·클라이언트 표현, 권신혁 님의 R10 데모와 학습 도구를 병합했다. 1102 StateTree와 사슴 조우 학습의 실행 조건, JYU에 영향을 줄 수 있는 공유 에셋, R10 별도 실행과 검증 결과는 [팀 통합 기록](AdaptiveEcosystem/Docs/Team/ECOSYSTEM_BRANCH_INTEGRATION_20261201.md)을 따른다.
+
 ## 2026-11-22 다종 작업 브랜치 재개
 
 `origin/codex/social-shelter-handoff`의 `182a0503` 기준으로 최신 JYU 섬의 경험·먹이 방문·종간 반응과 서버·클라이언트 검증을 재개한다. 맵과 세션 설정, 여우 PPO 실험을 되돌린 뒤의 동작 및 확인 범위는 [최신 섬 인계](AdaptiveEcosystem/Docs/Team/JYU_ISLAND_ECOSYSTEM_HANDOFF_20261105.md#2026-11-22-작업-브랜치-기준)에 있다. 아래 1102 공유 풀과 지역 순차 이주 항목은 해당 기능의 별도 진행 이력이다.
