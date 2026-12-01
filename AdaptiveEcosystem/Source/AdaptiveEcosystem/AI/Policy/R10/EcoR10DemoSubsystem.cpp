@@ -71,7 +71,7 @@ namespace EcoR10DemoImpl
 		TEXT("R10 데모를 콘솔 값(eco.R10Demo 1)으로 켰을 때 이 맵들(패키지 경로 또는 짧은 이름, 쉼표)에서만 Play 때 켬. 비면 모든 맵. 명령줄·Play 중 직접 친 값은 거르지 않음."),
 		ECVF_Default);
 	static TAutoConsoleVariable<FString> CVarEnv(TEXT("eco.R10Demo.Env"), TEXT(""),
-		TEXT("R10 데모 환경 바꾸기 (시험용, 값이 바뀔 때 한 번): normal · drought(가뭄: 먹이 × 0.2) · winter(겨울: 눈 · 먹이 × 0.35) · hunters(사냥꾼 × 3 — -EcoR10EnvDemo 로 시작했을 때만)."),
+		TEXT("R10 데모 환경 바꾸기 (시험용, 값이 바뀔 때 한 번): normal · drought(가뭄: 먹이 × 0.2) · winter(겨울: 눈 · 먹이 × 0.35) · hunters(사냥꾼 × 3 — -EcoR10EnvDemo 로 시작했을 때만) · deforest(덤불 · 나무 그늘 · 은신처 0) · plenty(풍년: 먹이 × 3) · peace(사냥꾼 사라짐)."),
 		ECVF_Default);
 	static TAutoConsoleVariable<int32> CVarHide(TEXT("eco.R10Demo.HideOthers"), 1,
 		TEXT("R10 데모 동안 맵의 다른 동물 표현 액터를 보이지 않게 (그쪽 시뮬레이션은 그대로)."), ECVF_Default);
@@ -125,12 +125,16 @@ namespace EcoR10DemoImpl
 		if (Env == TEXT("drought")) return TEXT("가뭄 (먹이 20 %)");
 		if (Env == TEXT("winter")) return TEXT("겨울 (눈 · 먹이 35 %)");
 		if (Env == TEXT("hunters")) return TEXT("사냥꾼 3 배");
+		if (Env == TEXT("deforest")) return TEXT("숲이 사라짐 (숨을 곳 없음)");
+		if (Env == TEXT("plenty")) return TEXT("풍년 (먹이 3 배)");
+		if (Env == TEXT("peace")) return TEXT("사냥꾼 사라짐");
 		return TEXT("평소");
 	}
 
 	bool IsEnvName(const FString& Env)
 	{
-		return Env == TEXT("normal") || Env == TEXT("drought") || Env == TEXT("winter") || Env == TEXT("hunters");
+		return Env == TEXT("normal") || Env == TEXT("drought") || Env == TEXT("winter") || Env == TEXT("hunters") || Env == TEXT("deforest")
+			|| Env == TEXT("plenty") || Env == TEXT("peace");
 	}
 
 	const TCHAR* ActionName(int32 A)
@@ -274,6 +278,9 @@ struct FEcoR10DemoState
 	std::vector<int> BaseCapOf;                        // 평소 종마다 상한
 	std::vector<uint8_t> IsHunter;                     // 고기를 먹고 물 수 있는 몸 (envs.py is_hunter)
 	double FoodRatio = 1.0, HunterRatio = 1.0;         // 감지기가 읽은 값 (화면 · 기록)
+	std::vector<double> BaseCover;                     // 처음 덤불 · 그늘 층 (숲이 사라짐을 걷을 때)
+	std::vector<uint8_t> BaseShelter, BaseCanopy;
+	double BaseCoverSum = 0.0, CoverRatio = 1.0;
 
 	// 집계 (종별)
 	TArray<int32> Births, Bites, DeathBy[4];   // 원인 1 물림 · 2 굶음 · 3 물·숨 · 0 그 밖 (코어 Cause 번호 — EcoR10Core.h)
@@ -1280,6 +1287,15 @@ bool UEcoR10DemoSubsystem::ScanAndBuild(FString& OutError, bool bLastTry)
 	{
 		S.BaseCapSum += C;
 	}
+	S.BaseCover = S.World.GCover;
+	S.BaseShelter = S.World.GShelter;
+	S.BaseCanopy = S.World.GCanopy;
+	S.BaseCoverSum = 0.0;
+	for (double C : S.BaseCover)
+	{
+		S.BaseCoverSum += C;
+	}
+	S.CoverRatio = 1.0;
 	S.BaseRain = S.World.Rain;
 	S.BaseSnow = S.World.Snow;
 	S.BaseTemp = S.World.Temp;
@@ -1609,7 +1625,7 @@ void UEcoR10DemoSubsystem::ApplyEnv(const FString& InName, const TCHAR* Why)
 	const FString Name = InName.TrimStartAndEnd().ToLower();
 	if (!EcoR10DemoImpl::IsEnvName(Name))
 	{
-		UE_LOG(LogEcoR10Demo, Warning, TEXT("[EcoR10Demo] 모르는 환경 '%s' (normal · drought · winter · hunters)"), *Name);
+		UE_LOG(LogEcoR10Demo, Warning, TEXT("[EcoR10Demo] 모르는 환경 '%s' (normal · drought · winter · hunters · deforest · plenty · peace)"), *Name);
 		return;
 	}
 	if (Name == S.EnvNow)
@@ -1623,13 +1639,30 @@ void UEcoR10DemoSubsystem::ApplyEnv(const FString& InName, const TCHAR* Why)
 	}
 	EcoR10::FWorld& Wd = S.World;
 	LogSummary(*FString::Printf(TEXT("환경 바뀜 직전 (%s → %s)"), *S.EnvNow, *Name));
-	const float K = Name == TEXT("drought") ? 0.2f : Name == TEXT("winter") ? 0.35f : 1.0f;
+	const float K = Name == TEXT("drought") ? 0.2f : Name == TEXT("winter") ? 0.35f : Name == TEXT("plenty") ? 3.0f : 1.0f;
 	for (size_t i = 0; i < Wd.GCap.size() && i < S.BaseCap.size(); ++i)
 	{
 		Wd.GCap[i] = S.BaseCap[i] * K;
 		Wd.GRegen[i] = S.BaseRegen[i] * K;
 		Wd.GDry[i] = S.BaseDry[i] * K;
 		Wd.GFood[i] = FMath::Min(Wd.GFood[i], static_cast<double>(Wd.GCap[i]));
+	}
+	// 숲이 사라짐: 덤불 · 나무 그늘(가림) · 은신처 · 나무 지붕(새 뜨고 앉기) 층을 0 으로, 다른 환경이면 처음대로 (envs.py NO_COVER)
+	const bool bNoCover = Name == TEXT("deforest");
+	if (Wd.GCover.size() == S.BaseCover.size() && Wd.GShelter.size() == S.BaseShelter.size() && Wd.GCanopy.size() == S.BaseCanopy.size())
+	{
+		for (size_t i = 0; i < Wd.GCover.size(); ++i)
+		{
+			Wd.GCover[i] = bNoCover ? 0.0 : S.BaseCover[i];
+		}
+		for (size_t i = 0; i < Wd.GShelter.size(); ++i)
+		{
+			Wd.GShelter[i] = bNoCover ? 0 : S.BaseShelter[i];
+		}
+		for (size_t i = 0; i < Wd.GCanopy.size(); ++i)
+		{
+			Wd.GCanopy[i] = bNoCover ? 0 : S.BaseCanopy[i];
+		}
 	}
 	if (Name == TEXT("winter"))
 	{
@@ -1639,8 +1672,8 @@ void UEcoR10DemoSubsystem::ApplyEnv(const FString& InName, const TCHAR* Why)
 	{
 		Wd.SetWeather(S.BaseRain, S.BaseSnow, S.BaseTemp);
 	}
-	const int32 Mult = Name == TEXT("hunters") ? 3 : 1;
-	int32 Added = 0;
+	const int32 Mult = Name == TEXT("hunters") ? 3 : Name == TEXT("peace") ? 0 : 1;
+	int32 Added = 0, Removed = 0;
 	for (size_t k = 0; k < S.Species.size() && k < S.BaseCapOf.size(); ++k)
 	{
 		if (!S.IsHunter[k])
@@ -1649,6 +1682,23 @@ void UEcoR10DemoSubsystem::ApplyEnv(const FString& InName, const TCHAR* Why)
 		}
 		const int32 Cap = S.BaseCapOf[k] * Mult;
 		Wd.CapOf[k] = Cap;
+		if (Mult == 0)
+		{
+			// 사냥꾼 사라짐: 산 사냥꾼을 죽음(사건 · 사체) 없이 세계에서 걷음. 상한 0 이라 되살아나지 않고, 평소로 돌아오면 되살리기가 다시 채움
+			for (int32 i = 0; i < Wd.NumSlots(); ++i)
+			{
+				const size_t ii = static_cast<size_t>(i);
+				if (Wd.Sp[ii] == static_cast<int>(k) && Wd.Alive[ii])
+				{
+					Wd.Alive[ii] = 0;
+					Wd.Pregnant[ii] = 0;
+					Wd.Father.erase(i);
+					Wd.DeadWait[ii] = 0;
+					++Removed;
+				}
+			}
+			continue;
+		}
 		if (Mult <= 1)
 		{
 			continue;
@@ -1670,8 +1720,8 @@ void UEcoR10DemoSubsystem::ApplyEnv(const FString& InName, const TCHAR* Why)
 	}
 	S.EnvNow = Name;
 	S.EnvChangedAtS = S.Decisions * EcoR10DemoImpl::kDecisionS;
-	UE_LOG(LogEcoR10Demo, Log, TEXT("[EcoR10Demo] 환경 바뀜 (%s): %s — 먹이 × %.2f · 눈 %s · 사냥꾼 상한 × %d (새로 %d 마리) · 시뮬 %.0f 초"), Why,
-		   EcoR10DemoImpl::EnvKo(Name), K, Wd.Snow > 0.5 ? TEXT("옴") : TEXT("없음"), Mult, Added, S.EnvChangedAtS);
+	UE_LOG(LogEcoR10Demo, Log, TEXT("[EcoR10Demo] 환경 바뀜 (%s): %s — 먹이 × %.2f · 눈 %s · 숨을 곳 %s · 사냥꾼 상한 × %d (새로 %d 마리 · 걷음 %d 마리) · 시뮬 %.0f 초"), Why,
+		   EcoR10DemoImpl::EnvKo(Name), K, Wd.Snow > 0.5 ? TEXT("옴") : TEXT("없음"), bNoCover ? TEXT("없앰") : TEXT("그대로"), Mult, Added, Removed, S.EnvChangedAtS);
 }
 
 void UEcoR10DemoSubsystem::SenseEnv()
@@ -1699,8 +1749,18 @@ void UEcoR10DemoSubsystem::SenseEnv()
 		HunterBase += S.IsHunter[k] ? S.BaseCapOf[k] : 0;
 	}
 	S.HunterRatio = HunterBase > 0 ? static_cast<double>(Hunters) / HunterBase : 1.0;
-	const FString Label = S.FoodRatio < 0.5 ? FString(Wd.Snow > 0.5 ? TEXT("winter") : TEXT("drought"))
-		: S.HunterRatio > 1.6 ? FString(TEXT("hunters")) : FString(TEXT("normal"));
+	double CoverSum = 0.0;
+	for (double C : Wd.GCover)
+	{
+		CoverSum += C;
+	}
+	S.CoverRatio = S.BaseCoverSum > 0.0 ? CoverSum / S.BaseCoverSum : 1.0;
+	// 판정 차례: 숨을 곳 → 먹이(적음 · 많음) → 사냥꾼(많음 · 없음). 평소에도 사냥꾼은 죽고 되살아나 비가 출렁이므로 문턱은 넉넉히
+	const FString Label = S.CoverRatio < 0.2 ? FString(TEXT("deforest"))
+		: S.FoodRatio < 0.5 ? FString(Wd.Snow > 0.5 ? TEXT("winter") : TEXT("drought"))
+		: S.FoodRatio > 2.0 ? FString(TEXT("plenty"))
+		: S.HunterRatio > 1.6 ? FString(TEXT("hunters"))
+		: S.HunterRatio < 0.1 ? FString(TEXT("peace")) : FString(TEXT("normal"));
 	if (Label == S.Sensed)
 	{
 		S.SensedFor += 4;

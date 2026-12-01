@@ -111,12 +111,16 @@ class R10VecEnv(VecEnv):
                 if self.rng.random() > self._lerp(1.0, self.present_p):
                     continue
                 m = self._mult(sid)
+                if m == 0:
+                    continue
                 ents.append((card, int(self.rng.integers(lo, max(lo, hi) + 1)) * m, self.prey_cap * m))
                 ids.append(sid)
                 continue
             if self.rng.random() > self.present_p:
                 continue
             m = self._mult(sid)
+            if m == 0:
+                continue
             ents.append((card, int(self.rng.integers(1, self.other_cap + 1)) * m, (self.prey_cap if sid in self.prey else self.other_cap) * m))
             ids.append(sid)
         for u in range(int(self.rng.integers(0, self.unknown_max + 1))):

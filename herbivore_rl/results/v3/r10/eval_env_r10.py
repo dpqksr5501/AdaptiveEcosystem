@@ -54,7 +54,7 @@ def brain_set(name: str, ids) -> dict:
 
 
 def run(cards, brains, seeds, decisions, n_each, env, world_seed, sample=True) -> dict:
-    ids = sorted(cards)
+    ids = [s for s in sorted(cards) if E.count_mult(cards[s], env) > 0]   # 사냥꾼 사라짐(peace) 은 그 종을 빼고 잰다
     maps = [E.apply_map(G.make_map(s, "check"), env) for s in seeds]
     ents = [(cards[s], n_each * E.count_mult(cards[s], env), n_each * E.count_mult(cards[s], env)) for s in ids]
     slots = sum(e[2] for e in ents)
