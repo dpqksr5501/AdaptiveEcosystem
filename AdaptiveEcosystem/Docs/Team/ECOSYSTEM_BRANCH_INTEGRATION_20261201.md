@@ -29,3 +29,11 @@
 - R10의 별도 섬에서 기본 300m 범위를 1m 칸으로 읽고, 물 3,249칸과 규칙 두뇌 16종의 초기 개체 126마리를 확인했다. 종료 코드 0이었다. 60m 시험 위치에서는 수역이 잡히지 않아 물고기가 생성되지 않았다. 학습 두뇌 파일을 읽는 실행은 이번 검증에서 제외했다.
 - 헤드리스 게임 실행에서 HLOD 설정 클래스 로딩 경고와 신규 에디터 도구의 Python 시작 오류(`AgentSkill`, `PythonTestRunner` 속성 부재)가 관측됐다. 에디터 자동화에서는 두 도구 시작 스크립트가 완료됐다. 화면 검수, World Partition 장거리 스트리밍, 멀티플레이, 새 슬롯의 세션 간 저장 왕복, 쿠킹·패키징은 이번에 다시 실행하지 않았다.
 - 원격 재확인에서 위 네 팀 HEAD가 그대로였다. 통합 시 변경된 Git LFS 파일 379개가 작업 폴더에 실제 콘텐츠로 있다. 빌드·자동화·실행 로그는 `AdaptiveEcosystem/Saved/TeamIntegration_20261201`에 보관했다.
+
+## 이전 테스트 레벨 정리
+
+초기 Social 하네스 `Lvl_JYU`, 평면 표현 데모 `L_EcoCreatureDemo`, 평면 M4 통합 시험 `L_EcoCreatureIntegration`, JWJ Mass 복사본 `Integration_Mass_JwJ`를 제거했다. JWJ 복사본의 전용 External Actor 166개와 External Object 13개를 함께 정리했다. 과거 배치는 Git LFS 에셋을 포함한 삭제 전 커밋 `1a3010b5`에서 확인할 수 있다.
+
+삭제 전 UE Asset Registry에서 대상 183개 패키지의 외부 Hard·Soft 참조와 관련 리디렉터가 모두 0개임을 확인했다. 현행 레벨과 자동화가 사용하는 동물 BP, EntityConfig, 공용 지형·HLOD 설정은 보존했다. 두 초기 맵 생성 도구는 재사용 에셋만 작성하도록 정리했다.
+
+삭제 후 Asset Registry를 다시 조회해 네 맵의 등록이 사라졌고 외부 참조와 리디렉터가 0개임을 확인했다. 기존 UE 5.8 바이너리로 자동화 431개를 다시 실행했다. 일반 성공 420개, 경고 포함 성공 11개, 실패·미실행 0개였고 표현 데모 BP 회귀도 통과했다. 조회와 자동화 원본은 `Saved/MapUsageAudit_20261201`에 보관했다.

@@ -7,7 +7,7 @@ UE 5.8. 자동화 테스트를 생략한다. [실제 실행 기록](M4_IMPLEMENT
 ## 공통 설정
 
 1. Live Coding과 Editor를 종료하고 `Tools/Integration/build_integration_milestone.ps1 -Milestone Final`로 빌드를 완료한 뒤 `.uproject`를 연다. 실행 중인 다른 빌드에 겹쳐 실행하지 않는다.
-2. 동물은 `L_EcoCreatureIntegration`(평면·2지역) → `LV_Ecosystem_IntegrationTest`(실맵·3지역) 순서로 확인한다. 기존 EntityConfig/GameMode/Spawner를 유지하고 같은 맵에 M3 Box Bootstrap을 추가하지 않는다.
+2. 동물 확인은 `LV_Ecosystem_IntegrationTest`(실맵·3지역)에서 시작한다. 초기 평면 맵 `L_EcoCreatureIntegration`의 기준선은 [이전 레벨 정리 기록](../Team/ECOSYSTEM_BRANCH_INTEGRATION_20261201.md#이전-테스트-레벨-정리)에서 찾는다. 기존 EntityConfig/GameMode/Spawner를 유지하고 같은 맵에 M3 Box Bootstrap을 추가하지 않는다.
 3. 최초 비교는 Enable Waves=false, Predator Survival=false, Simulation LOD=false, Region Food Regeneration Rate=0, Rainfall Affects Regeneration=false. `eco.UseLearnedPolicy 1`, `eco.Policy.PredationSource 0`, `eco.Policy.Parallel 0`.
 4. Standalone으로 먼저 실행한다. 네트워크 확인은 Play 설정의 Players=2, Play As Client, Dedicated Server로 바꾼다. 마지막에는 별도 서버/Client로 동일 서버 재접속을 확인한다.
 5. Output Log/콘솔의 `eco.Integration.Dump details`로 개체·자원·수신 값을 읽는다. 지속 로그가 필요할 때만 `eco.Integration.LogDetails 1`을 켠다. 값/배치 변경 뒤에는 PIE를 다시 시작한다.

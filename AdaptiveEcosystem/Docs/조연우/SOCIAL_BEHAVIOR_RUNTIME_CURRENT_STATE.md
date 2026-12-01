@@ -386,7 +386,7 @@ FEcoSocialBehaviorFragment::ModulatedAction (FEcoPolicyActionV1)
 | **Debug** | [`EcoHerdTestHarnessActor.h/.cpp`](../../Source/AdaptiveEcosystem/Debug/EcoHerdTestHarnessActor.h) | 100마리 엔티티 생성 및 무리 중심/반경 3D 시각화 액터 (`Editor Verified`) |
 | **Debug** | [`EcoAlarmTestHarnessActor.h/.cpp`](../../Source/AdaptiveEcosystem/Debug/EcoAlarmTestHarnessActor.h) | CallInEditor 위협 주입 및 실시간 개체 상태 HUD 시각화 액터 (`Editor Verified`) |
 | **Debug** | [`EcoShelterTestHarnessActor.h/.cpp`](../../Source/AdaptiveEcosystem/Debug/EcoShelterTestHarnessActor.h) | 은신처/슬롯 점유 현황, 차폐선, 개체 예약 연결선을 보여주는 3D/2D HUD (`Editor Verified`) |
-| **Test Map** | `Content/Map/Lvl_JYU.umap` | Herd/Alarm/Shelter 하네스를 배치한 PIE 테스트 맵 (`Editor Verified`) |
+| **초기 테스트 맵** | `Content/Map/Lvl_JYU.umap` | 삭제 전 Herd/Alarm/Shelter 하네스 PIE 이력. [복원 기준](../Team/ECOSYSTEM_BRANCH_INTEGRATION_20261201.md#이전-테스트-레벨-정리) |
 
 ---
 

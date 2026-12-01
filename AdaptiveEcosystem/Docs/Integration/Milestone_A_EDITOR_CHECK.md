@@ -7,7 +7,7 @@
 1. Editor 종료 상태에서 직접 UBT 빌드를 완료한다. 실행 중 빌드/Editor를 중단하거나 새 빌드를 겹치지 않는다.
 2. Box: `/Game/JWJ/Jang_lv`, Play → Standalone. 기존 Forest_A/B Bootstrap·EntityConfig·서로의 AdjacentRegionIds 유지.
 3. `Debug.Starvation.Forest_A` → 같은 ID가 A→B 실제 도착. `eco.M4.Dump details`로 Region/Alive 확인.
-4. 동물: `/Game/Creatures/Integrated/L_EcoCreatureIntegration` 또는 `/Game/Map/LV_Ecosystem_IntegrationTest`. Coordinator 하나, 기존 M3 Bootstrap 없음, Enable Waves=false.
+4. 동물은 `/Game/Map/LV_Ecosystem_IntegrationTest`를 사용한다. Coordinator 하나, 기존 M3 Bootstrap 없음, Enable Waves=false.
 5. `eco.Integration.Dump`, `eco.Shelter.Log 1` → Ready=1, 사슴/늑대 이동, Reserved→Moving→Occupied→release.
 
 통과 기준: 양쪽 fixture에서 Runtime stopped/Assertion/Fatal 없음, 동물 Resident 속도가 이주 reconcile 때 0으로 덮어써지지 않음. 빌드 성공과 이 수동 통과를 별도 기록한다.
