@@ -1,4 +1,5 @@
 #include "Creature/Runtime/EcoCreatureIntegrationSpawner.h"
+#include "AI/Policy/EcoDeerEncounterLearning.h"
 #include "AI/Policy/EcoPolicyV3IntegratedSubsystem.h"
 #include "AI/Policy/EcoPolicyV3IntegratedFragments.h"
 #include "AI/Policy/EcoPolicyV3Fragments.h"
@@ -122,7 +123,18 @@ void AEcoCreatureIntegrationSpawner::ApplyPlayerDamage(APawn& Attacker, FMassEnt
         if(Known&&Context->Sim.Food.Vegetation.bHabitatDynamics)
             Memory.RememberHunt(From.X/EcoRepertoireV3::kUnitCm,From.Y/EcoRepertoireV3::kUnitCm,Now);
         auto& Vitals=EM.GetFragmentDataChecked<FEcoVitalsFragment>(Best);
-        const float Before=Vitals.HP;Vitals.HP=FMath::Max(0.f,Vitals.HP-Damage);
+        const float Before = Vitals.HP;
+        Vitals.HP = FMath::Max(0.f, Before - Damage);
+        if (Vitals.MaxHP > 0.f && Before > Vitals.HP
+            && EM.GetFragmentDataChecked<FEcoIdentityFragment>(Best).SpeciesId == FName(TEXT("Herbivore")))
+        {
+            const FName Region = EM.GetFragmentDataChecked<FEcoRegionFragment>(Best).CurrentRegionId;
+            const double Fraction = (Before - Vitals.HP) / Vitals.MaxHP;
+            RecordDeerPlayerExperience(Region, Time.ServerTimeSeconds, false, Fraction);
+            if (auto* Learning = GetWorld()->GetSubsystem<UEcoDeerEncounterLearning>())
+                Learning->RecordOutcome(*this, Region, EM.GetFragmentDataChecked<FEcoIdentityFragment>(Best).StableAgentId,
+                    false, Fraction);
+        }
         if(Vitals.HP<=0)
         {
             EM.GetFragmentDataChecked<FEcoDeathFragment>(Best).Cause=EEcoDeathCause::ExternalDamage;
