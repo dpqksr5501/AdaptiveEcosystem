@@ -1,0 +1,915 @@
+R10SPECIES 1
+io_hash 0xaadfc469c517fc96
+count 16
+species ariake_catfish
+name_ko 아리아케 메기류
+# card_sha cbbf02359049b5e1
+mass_kg 0.14
+radius_m 0.04
+walk_mps 0.42
+run_mps 0.95
+swim_mps 0.42
+swim_fast_mps 0.42
+fly_mps 0.0
+cruise_mps 0.0
+dive_mps 0.0
+accel_mps2 7.5
+turn_dps 300.0
+lat_accel_mps2 6.0
+max_slope_deg 89.0
+step_m 0.0
+stamina_s 10.0
+stamina_recover_s 7.69
+burst_mps 0.0
+burst_s 0.0
+burst_exhaust_mps 0.0
+burst_exhaust_s 0.0
+ground 0
+swim 1
+fly 0
+needs_water 1
+wade_depth_m 0.0
+swim_depth_frac 0.82
+cruise_height_m 0.0
+ceiling_m 0.0
+takeoff_s 0.0
+sight_m 4.5
+fov_cos -0.1564344650402308
+smell_m 15.0
+night_vision 1.0
+rate_per_s 0.002
+energy_per_unit 37.9162
+drain_per_step 0.0025277777777777777
+reserve_days 3.0
+run_cost 3.0
+swim_cost 1.0
+fly_cost 1.0
+kill_mass_ratio 0.0
+reach_m 1.0
+attack_cd_s 1.0
+defense 0.0
+counter_reach_m 0.38
+maturity_days 1.5
+litter 1.0
+gestation_days 0.2917
+has_burst 0
+diet 0.0 0.0 0.0 0.0 0.0 1.0 0.5 0.0 0.0 1.0
+body_vec 0.22922560572624207 0.24082399904727936 0.1076262965798378 0.20497532188892365 1.0 0.1076262965798378 0.0 0.0 0.0 0.9888888597488403 0.5689505338668823 0.25538986921310425 0.550000011920929 0.0 0.6000000238418579 0.4000000059604645 0.0 0.0
+amask 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 0 0 0
+omask 1 1 1 1 1 1 1 1 0 1 1 1 1 0 0 0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 0 0 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0
+end
+species bighorn
+name_ko 큰뿔양
+# card_sha 1f6d5760275d0a06
+mass_kg 70.0
+radius_m 0.29
+walk_mps 1.35
+run_mps 5.7
+swim_mps 0.0
+swim_fast_mps 0.0
+fly_mps 0.0
+cruise_mps 0.0
+dive_mps 0.0
+accel_mps2 7.0
+turn_dps 200.0
+lat_accel_mps2 8.0
+max_slope_deg 49.46
+step_m 0.34
+stamina_s 10.0
+stamina_recover_s 7.69
+burst_mps 0.0
+burst_s 0.0
+burst_exhaust_mps 0.0
+burst_exhaust_s 0.0
+ground 1
+swim 0
+fly 0
+needs_water 0
+wade_depth_m 0.0
+swim_depth_frac 0.0
+cruise_height_m 0.0
+ceiling_m 0.0
+takeoff_s 0.0
+sight_m 15.0
+fov_cos -0.1564344650402308
+smell_m 0.0
+night_vision 1.0
+rate_per_s 0.05613
+energy_per_unit 0.2857
+drain_per_step 0.0005345555555555556
+reserve_days 3.0
+run_cost 3.0
+swim_cost 1.0
+fly_cost 1.0
+kill_mass_ratio 0.0
+reach_m 0.635
+attack_cd_s 1.0
+defense 20.0
+counter_reach_m 0.88
+maturity_days 1.5
+litter 1.0
+gestation_days 0.25
+has_burst 0
+diet 1.15 1.4 1.06 0.91 0.0 0.0 0.0 0.0 0.0 0.0
+body_vec 0.769019603729248 0.5849592089653015 0.26224371790885925 0.5838094353675842 0.0 0.0 0.0 0.0 0.0 0.5495555400848389 0.4832926094532013 0.4637075364589691 0.550000011920929 1.0 0.0 0.0 0.0 0.0
+amask 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 0 0 0 0 0
+omask 1 1 1 1 1 1 1 1 0 0 1 1 0 0 0 0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0
+end
+species boar
+name_ko 멧돼지
+# card_sha 799dba0b76e5db53
+mass_kg 75.0
+radius_m 0.3
+walk_mps 1.3
+run_mps 3.15
+swim_mps 0.0
+swim_fast_mps 0.0
+fly_mps 0.0
+cruise_mps 0.0
+dive_mps 0.0
+accel_mps2 6.8
+turn_dps 125.0
+lat_accel_mps2 7.0
+max_slope_deg 49.46
+step_m 0.2
+stamina_s 11.11
+stamina_recover_s 7.69
+burst_mps 0.0
+burst_s 0.0
+burst_exhaust_mps 0.0
+burst_exhaust_s 0.0
+ground 1
+swim 0
+fly 0
+needs_water 0
+wade_depth_m 0.1
+swim_depth_frac 0.0
+cruise_height_m 0.0
+ceiling_m 0.0
+takeoff_s 0.0
+sight_m 15.0
+fov_cos -0.1564344650402308
+smell_m 0.0
+night_vision 0.75
+rate_per_s 0.05911
+energy_per_unit 0.2667
+drain_per_step 0.0005254444444444445
+reserve_days 3.0
+run_cost 3.0
+swim_cost 1.0
+fly_cost 1.0
+kill_mass_ratio 0.0
+reach_m 0.65
+attack_cd_s 1.0
+defense 18.0
+counter_reach_m 0.9
+maturity_days 1.0
+litter 1.0
+gestation_days 0.25
+has_burst 0
+diet 1.0 1.0 1.0 1.0 1.0 0.0 0.0 0.0 0.0 1.0
+body_vec 0.7750122547149658 0.5908485054969788 0.2556428611278534 0.436791330575943 0.0 0.0 0.0 0.0 0.2018490880727768 0.5495555400848389 0.38965266942977905 0.4637075364589691 0.550000011920929 0.8333333134651184 0.0 0.1666666716337204 0.0 0.0
+amask 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 0 0 0 0 0
+omask 1 1 1 1 1 1 1 1 0 0 1 1 0 0 0 0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0
+end
+species buffalo
+name_ko 물소
+# card_sha c809e5bd6aa10689
+mass_kg 450.0
+radius_m 0.65
+walk_mps 1.0
+run_mps 2.4
+swim_mps 0.0
+swim_fast_mps 0.0
+fly_mps 0.0
+cruise_mps 0.0
+dive_mps 0.0
+accel_mps2 4.2
+turn_dps 90.0
+lat_accel_mps2 5.0
+max_slope_deg 49.46
+step_m 0.2
+stamina_s 7.14
+stamina_recover_s 7.69
+burst_mps 0.0
+burst_s 0.0
+burst_exhaust_mps 0.0
+burst_exhaust_s 0.0
+ground 1
+swim 0
+fly 0
+needs_water 0
+wade_depth_m 0.35
+swim_depth_frac 0.0
+cruise_height_m 0.0
+ceiling_m 0.0
+takeoff_s 0.0
+sight_m 15.0
+fov_cos -0.1564344650402308
+smell_m 0.0
+night_vision 0.67
+rate_per_s 0.2266
+energy_per_unit 0.0444
+drain_per_step 0.0003356666666666666
+reserve_days 3.0
+run_cost 3.0
+swim_cost 1.0
+fly_cost 1.0
+kill_mass_ratio 0.0
+reach_m 1.175
+attack_cd_s 1.0
+defense 32.0
+counter_reach_m 1.6
+maturity_days 1.8333
+litter 1.0
+gestation_days 0.25
+has_burst 0
+diet 1.18 1.08 0.79 1.4 0.0 0.0 0.0 0.0 0.0 0.0
+body_vec 0.9306424856185913 0.7251653671264648 0.2127460539340973 0.3756105601787567 0.0 0.0 0.0 0.0 0.43799737095832825 0.5495555400848389 0.3289271593093872 0.4637075364589691 0.550000011920929 1.0 0.0 0.0 0.0 0.0
+amask 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 0 0 0 0 0
+omask 1 1 1 1 1 1 1 1 0 0 1 1 0 0 0 0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0
+end
+species common_carp
+name_ko 잉어
+# card_sha 2798fe1666563e80
+mass_kg 0.9
+radius_m 0.07
+walk_mps 0.52
+run_mps 1.25
+swim_mps 0.52
+swim_fast_mps 0.52
+fly_mps 0.0
+cruise_mps 0.0
+dive_mps 0.0
+accel_mps2 7.5
+turn_dps 250.0
+lat_accel_mps2 6.0
+max_slope_deg 89.0
+step_m 0.0
+stamina_s 10.0
+stamina_recover_s 7.69
+burst_mps 0.0
+burst_s 0.0
+burst_exhaust_mps 0.0
+burst_exhaust_s 0.0
+ground 0
+swim 1
+fly 0
+needs_water 1
+wade_depth_m 0.0
+swim_depth_frac 0.56
+cruise_height_m 0.0
+ceiling_m 0.0
+takeoff_s 0.0
+sight_m 4.5
+fov_cos -0.1564344650402308
+smell_m 10.0
+night_vision 1.0
+rate_per_s 0.00214
+energy_per_unit 22.2222
+drain_per_step 0.0015874444444444445
+reserve_days 3.0
+run_cost 3.0
+swim_cost 1.0
+fly_cost 1.0
+kill_mass_ratio 0.0
+reach_m 0.305
+attack_cd_s 1.0
+defense 0.0
+counter_reach_m 0.44
+maturity_days 1.5
+litter 1.0
+gestation_days 0.2917
+has_burst 0
+diet 0.0 0.0 0.0 0.0 0.0 0.0 1.0 1.0 0.0 0.0
+body_vec 0.3908484876155853 0.33803921937942505 0.12851378321647644 0.24889692664146423 1.0 0.12851378321647644 0.0 0.0 0.0 0.9888888597488403 0.5299661755561829 0.25538986921310425 0.550000011920929 0.0 1.0 0.0 0.0 0.0
+amask 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 0 0 0
+omask 1 1 1 1 1 1 1 1 0 1 1 1 1 0 0 0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 0 0 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0
+end
+species crow
+name_ko 까마귀
+# card_sha 5767b575b3a8f664
+mass_kg 0.55
+radius_m 0.15
+walk_mps 0.7
+run_mps 1.45
+swim_mps 0.0
+swim_fast_mps 0.0
+fly_mps 6.5
+cruise_mps 6.5
+dive_mps 6.5
+accel_mps2 4.3
+turn_dps 300.0
+lat_accel_mps2 10.0
+max_slope_deg 49.46
+step_m 0.2
+stamina_s 12.5
+stamina_recover_s 7.69
+burst_mps 0.0
+burst_s 0.0
+burst_exhaust_mps 0.0
+burst_exhaust_s 0.0
+ground 1
+swim 0
+fly 1
+needs_water 0
+wade_depth_m 0.0
+swim_depth_frac 0.0
+cruise_height_m 12.0
+ceiling_m 30.0
+takeoff_s 0.65
+sight_m 20.0
+fov_cos -0.1564344650402308
+smell_m 0.0
+night_vision 0.42
+rate_per_s 0.002
+energy_per_unit 26.9318
+drain_per_step 0.0017954444444444443
+reserve_days 3.0
+run_cost 3.0
+swim_cost 1.0
+fly_cost 1.5
+kill_mass_ratio 0.0
+reach_m 0.425
+attack_cd_s 1.0
+defense 0.0
+counter_reach_m 0.6
+maturity_days 0.875
+litter 1.0
+gestation_days 0.25
+has_burst 0
+diet 1.0 1.0 1.0 1.0 1.0 0.0 0.0 0.0 0.0 1.0
+body_vec 0.34807252883911133 0.4704365134239197 0.16286449134349823 0.27503421902656555 0.0 0.0 1.0 0.42163798213005066 0.0 0.5495555400848389 0.5689505338668823 0.5195736885070801 0.550000011920929 0.8333333134651184 0.0 0.1666666716337204 0.0 0.0
+amask 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 0 0
+omask 1 1 1 1 1 1 1 1 1 0 1 1 0 1 0 0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0
+end
+species deer
+name_ko 사슴
+# card_sha 7637421169d9fe2e
+mass_kg 60.0
+radius_m 0.3
+walk_mps 3.6
+run_mps 9.0
+swim_mps 0.0
+swim_fast_mps 0.0
+fly_mps 0.0
+cruise_mps 0.0
+dive_mps 0.0
+accel_mps2 20.0
+turn_dps 130.0
+lat_accel_mps2 9.0
+max_slope_deg 40.0
+step_m 0.35
+stamina_s 12.0
+stamina_recover_s 10.0
+burst_mps 0.0
+burst_s 0.0
+burst_exhaust_mps 0.0
+burst_exhaust_s 0.0
+ground 1
+swim 0
+fly 0
+needs_water 0
+wade_depth_m 0.4
+swim_depth_frac 0.0
+cruise_height_m 0.0
+ceiling_m 0.0
+takeoff_s 0.0
+sight_m 40.0
+fov_cos -0.8660254037844387
+smell_m 0.0
+night_vision 0.5
+rate_per_s 0.05
+energy_per_unit 0.3333
+drain_per_step 0.0005555555555555556
+reserve_days 3.0
+run_cost 3.0
+swim_cost 1.0
+fly_cost 1.0
+kill_mass_ratio 0.0
+reach_m 0.65
+attack_cd_s 1.0
+defense 0.0
+counter_reach_m 0.9
+maturity_days 3.0
+litter 1.0
+gestation_days 0.25
+has_burst 0
+diet 1.0 0.8 0.5 0.8 0.0 0.0 0.0 0.0 0.0 0.0
+body_vec 0.7556302547454834 0.5908485054969788 0.4683889150619507 0.7067270874977112 0.0 0.0 0.0 0.0 0.4686790704727173 0.4444444477558136 0.39718571305274963 0.6596843004226685 0.8333333134651184 1.0 0.0 0.0 0.0 0.0
+amask 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 0 0 0 0 0
+omask 1 1 1 1 1 1 1 1 0 0 1 1 0 0 0 0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0
+end
+species fox
+name_ko 여우
+# card_sha 9b0e0043ed489e76
+mass_kg 7.0
+radius_m 0.23
+walk_mps 1.3
+run_mps 4.2
+swim_mps 0.0
+swim_fast_mps 0.0
+fly_mps 0.0
+cruise_mps 0.0
+dive_mps 0.0
+accel_mps2 11.0
+turn_dps 185.0
+lat_accel_mps2 10.0
+max_slope_deg 49.46
+step_m 0.2
+stamina_s 10.53
+stamina_recover_s 7.69
+burst_mps 0.0
+burst_s 0.0
+burst_exhaust_mps 0.0
+burst_exhaust_s 0.0
+ground 1
+swim 0
+fly 0
+needs_water 0
+wade_depth_m 0.0
+swim_depth_frac 0.0
+cruise_height_m 0.0
+ceiling_m 0.0
+takeoff_s 0.0
+sight_m 13.5
+fov_cos -0.1736481776669303
+smell_m 10.0
+night_vision 0.85
+rate_per_s 0.00998
+energy_per_unit 2.8571
+drain_per_step 0.0009505555555555556
+reserve_days 8.0
+run_cost 3.0
+swim_cost 1.0
+fly_cost 1.0
+kill_mass_ratio 0.7
+reach_m 0.75
+attack_cd_s 1.0
+defense 0.0
+counter_reach_m 0.76
+maturity_days 1.125
+litter 1.0
+gestation_days 0.25
+has_burst 0
+diet 0.0 0.0 0.0 0.0 1.0 0.0 0.0 0.0 1.0 1.0
+body_vec 0.569019615650177 0.5446911454200745 0.2556428611278534 0.5060189366340637 0.0 0.0 0.0 0.0 0.0 0.5495555400848389 0.4672907590866089 0.4436921775341034 0.5555555820465088 0.3333333432674408 0.0 0.6666666865348816 0.17499999701976776 0.0
+amask 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 0 0 0 0 0
+omask 1 1 1 1 1 1 1 1 0 0 1 1 0 0 0 0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0
+end
+species golden_eagle
+name_ko 검독수리
+# card_sha 8b4410f9e2e6e0bc
+mass_kg 5.0
+radius_m 0.24
+walk_mps 0.55
+run_mps 1.45
+swim_mps 0.0
+swim_fast_mps 0.0
+fly_mps 9.0
+cruise_mps 9.0
+dive_mps 9.0
+accel_mps2 7.5
+turn_dps 150.0
+lat_accel_mps2 8.0
+max_slope_deg 49.46
+step_m 0.2
+stamina_s 10.0
+stamina_recover_s 7.69
+burst_mps 0.0
+burst_s 0.0
+burst_exhaust_mps 0.0
+burst_exhaust_s 0.0
+ground 1
+swim 0
+fly 1
+needs_water 0
+wade_depth_m 0.0
+swim_depth_frac 0.0
+cruise_height_m 23.0
+ceiling_m 55.0
+takeoff_s 0.65
+sight_m 32.0
+fov_cos -0.1564344650402308
+smell_m 0.0
+night_vision 1.0
+rate_per_s 0.00776
+energy_per_unit 4.0
+drain_per_step 0.001034
+reserve_days 8.0
+run_cost 3.0
+swim_cost 1.0
+fly_cost 1.5
+kill_mass_ratio 0.7
+reach_m 0.95
+attack_cd_s 1.0
+defense 0.0
+counter_reach_m 0.78
+maturity_days 1.5
+litter 1.0
+gestation_days 0.25
+has_burst 0
+diet 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 1.0 1.0
+body_vec 0.5397940278053284 0.5520845055580139 0.13451257348060608 0.27503421902656555 0.0 0.0 1.0 0.5472725033760071 0.0 0.5495555400848389 0.4251321852207184 0.6138980388641357 0.550000011920929 0.0 0.0 1.0 0.17499999701976776 0.0
+amask 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 0 0
+omask 1 1 1 1 1 1 1 1 1 0 1 1 0 1 0 0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0
+end
+species horse
+name_ko 말
+# card_sha 91980f6c0027cfe1
+mass_kg 400.0
+radius_m 0.42
+walk_mps 1.5
+run_mps 7.0
+swim_mps 0.0
+swim_fast_mps 0.0
+fly_mps 0.0
+cruise_mps 0.0
+dive_mps 0.0
+accel_mps2 3.8
+turn_dps 120.0
+lat_accel_mps2 8.0
+max_slope_deg 30.68
+step_m 0.25
+stamina_s 10.0
+stamina_recover_s 7.69
+burst_mps 0.0
+burst_s 0.0
+burst_exhaust_mps 0.0
+burst_exhaust_s 0.0
+ground 1
+swim 0
+fly 0
+needs_water 0
+wade_depth_m 0.0
+swim_depth_frac 0.0
+cruise_height_m 0.0
+ceiling_m 0.0
+takeoff_s 0.0
+sight_m 15.0
+fov_cos -0.1564344650402308
+smell_m 0.0
+night_vision 1.0
+rate_per_s 0.20744
+energy_per_unit 0.05
+drain_per_step 0.00034577777777777775
+reserve_days 3.0
+run_cost 3.0
+swim_cost 1.0
+fly_cost 1.0
+kill_mass_ratio 0.0
+reach_m 0.83
+attack_cd_s 1.0
+defense 31.0
+counter_reach_m 1.14
+maturity_days 1.5
+litter 1.0
+gestation_days 0.25
+has_burst 0
+diet 1.45 0.88 0.68 1.16 0.0 0.0 0.0 0.0 0.0 0.0
+body_vec 0.920412003993988 0.6492997407913208 0.2812349796295166 0.6382381319999695 0.0 0.0 0.0 0.0 0.0 0.3408888876438141 0.38187262415885925 0.4637075364589691 0.550000011920929 1.0 0.0 0.0 0.0 0.0
+amask 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 0 0 0 0 0
+omask 1 1 1 1 1 1 1 1 0 0 1 1 0 0 0 0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0
+end
+species jackrabbit
+name_ko 산토끼 계열
+# card_sha 232d8b1c9c35bdb1
+mass_kg 3.0
+radius_m 0.1
+walk_mps 0.9
+run_mps 4.3
+swim_mps 0.0
+swim_fast_mps 0.0
+fly_mps 0.0
+cruise_mps 0.0
+dive_mps 0.0
+accel_mps2 11.0
+turn_dps 425.0
+lat_accel_mps2 8.0
+max_slope_deg 49.46
+step_m 0.13
+stamina_s 10.0
+stamina_recover_s 7.69
+burst_mps 0.0
+burst_s 0.0
+burst_exhaust_mps 0.0
+burst_exhaust_s 0.0
+ground 1
+swim 0
+fly 0
+needs_water 0
+wade_depth_m 0.0
+swim_depth_frac 0.0
+cruise_height_m 0.0
+ceiling_m 0.0
+takeoff_s 0.0
+sight_m 15.0
+fov_cos -0.1564344650402308
+smell_m 0.0
+night_vision 1.0
+rate_per_s 0.00529
+energy_per_unit 6.6667
+drain_per_step 0.0011748888888888887
+reserve_days 3.0
+run_cost 3.0
+swim_cost 1.0
+fly_cost 1.0
+kill_mass_ratio 0.0
+reach_m 0.35
+attack_cd_s 1.0
+defense 0.0
+counter_reach_m 0.5
+maturity_days 0.875
+litter 1.0
+gestation_days 0.1917
+has_burst 0
+diet 0.91 1.29 1.45 0.88 0.0 0.0 0.0 0.0 0.0 0.0
+body_vec 0.4954242408275604 0.4000000059604645 0.19700272381305695 0.5118653774261475 0.0 0.0 0.0 0.0 0.0 0.5495555400848389 0.6451630592346191 0.4637075364589691 0.550000011920929 1.0 0.0 0.0 0.0 0.0
+amask 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 0 0 0 0 0
+omask 1 1 1 1 1 1 1 1 0 0 1 1 0 0 0 0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0
+end
+species leopard
+name_ko 표범
+# card_sha 563337231a7101f3
+mass_kg 60.0
+radius_m 0.31
+walk_mps 1.5
+run_mps 5.3
+swim_mps 0.0
+swim_fast_mps 0.0
+fly_mps 0.0
+cruise_mps 0.0
+dive_mps 0.0
+accel_mps2 12.5
+turn_dps 135.0
+lat_accel_mps2 11.0
+max_slope_deg 49.46
+step_m 0.2
+stamina_s 6.25
+stamina_recover_s 7.69
+burst_mps 0.0
+burst_s 0.0
+burst_exhaust_mps 0.0
+burst_exhaust_s 0.0
+ground 1
+swim 0
+fly 0
+needs_water 0
+wade_depth_m 0.0
+swim_depth_frac 0.0
+cruise_height_m 0.0
+ceiling_m 0.0
+takeoff_s 0.0
+sight_m 17.5
+fov_cos 0.12186934340514749
+smell_m 7.5
+night_vision 0.88
+rate_per_s 0.05
+energy_per_unit 0.3333
+drain_per_step 0.0005555555555555556
+reserve_days 8.0
+run_cost 3.0
+swim_cost 1.0
+fly_cost 1.0
+kill_mass_ratio 1.8
+reach_m 1.25
+attack_cd_s 1.0
+defense 0.0
+counter_reach_m 0.92
+maturity_days 1.4167
+litter 1.0
+gestation_days 0.25
+has_burst 0
+diet 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 1.0 1.0
+body_vec 0.7556302547454834 0.5965446829795837 0.2812349796295166 0.5649155974388123 0.0 0.0 0.0 0.0 0.0 0.5495555400848389 0.40448692440986633 0.49343615770339966 0.4611110985279083 0.0 0.0 1.0 0.44999998807907104 0.0
+amask 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 0 0 0 0 0
+omask 1 1 1 1 1 1 1 1 0 0 1 1 0 0 0 0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0
+end
+species mink
+name_ko 밍크
+# card_sha 5cdbb7ed64ab6d93
+mass_kg 1.0
+radius_m 0.09
+walk_mps 0.75
+run_mps 2.8
+swim_mps 0.75
+swim_fast_mps 0.75
+fly_mps 0.0
+cruise_mps 0.0
+dive_mps 0.0
+accel_mps2 7.5
+turn_dps 340.0
+lat_accel_mps2 8.0
+max_slope_deg 49.46
+step_m 0.12
+stamina_s 10.0
+stamina_recover_s 7.69
+burst_mps 0.0
+burst_s 0.0
+burst_exhaust_mps 0.0
+burst_exhaust_s 0.0
+ground 1
+swim 1
+fly 0
+needs_water 0
+wade_depth_m 0.0
+swim_depth_frac 0.5
+cruise_height_m 0.0
+ceiling_m 0.0
+takeoff_s 0.0
+sight_m 8.5
+fov_cos -0.1564344650402308
+smell_m 7.0
+night_vision 1.0
+rate_per_s 0.00232
+energy_per_unit 20.0
+drain_per_step 0.0015462222222222223
+reserve_days 8.0
+run_cost 3.0
+swim_cost 2.0
+fly_cost 1.0
+kill_mass_ratio 0.65
+reach_m 0.27
+attack_cd_s 1.0
+defense 0.0
+counter_reach_m 0.48
+maturity_days 1.5
+litter 1.0
+gestation_days 0.25
+has_burst 0
+diet 0.0 0.0 0.0 0.0 0.3 0.0 0.0 0.0 1.0 1.0
+body_vec 0.4000000059604645 0.38169699907302856 0.17176157236099243 0.40974876284599304 1.0 0.17176157236099243 0.0 0.0 0.0 0.5495555400848389 0.5960967540740967 0.3593032956123352 0.550000011920929 0.1304347813129425 0.0 0.8695651888847351 0.16249999403953552 0.0
+amask 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 0 0 0
+omask 1 1 1 1 1 1 1 1 0 1 1 1 1 0 0 0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0
+end
+species rat
+name_ko 쥐
+# card_sha e0cf14296eafb1b8
+mass_kg 0.25
+radius_m 0.035
+walk_mps 0.55
+run_mps 2.2
+swim_mps 0.0
+swim_fast_mps 0.0
+fly_mps 0.0
+cruise_mps 0.0
+dive_mps 0.0
+accel_mps2 8.5
+turn_dps 400.0
+lat_accel_mps2 10.0
+max_slope_deg 49.46
+step_m 0.04
+stamina_s 5.88
+stamina_recover_s 4.76
+burst_mps 0.0
+burst_s 0.0
+burst_exhaust_mps 0.0
+burst_exhaust_s 0.0
+ground 1
+swim 0
+fly 0
+needs_water 0
+wade_depth_m 0.01
+swim_depth_frac 0.0
+cruise_height_m 0.0
+ceiling_m 0.0
+takeoff_s 0.0
+sight_m 8.0
+fov_cos -0.1564344650402308
+smell_m 0.0
+night_vision 0.8
+rate_per_s 0.002
+energy_per_unit 32.7998
+drain_per_step 0.0021866666666666666
+reserve_days 3.0
+run_cost 3.0
+swim_cost 1.0
+fly_cost 1.0
+kill_mass_ratio 0.0
+reach_m 0.253
+attack_cd_s 1.0
+defense 0.0
+counter_reach_m 0.37
+maturity_days 0.4167
+litter 1.0
+gestation_days 0.125
+has_burst 0
+diet 1.0 1.0 1.0 1.0 1.0 0.0 0.0 0.0 0.0 0.0
+body_vec 0.2795880138874054 0.21762721240520477 0.13451257348060608 0.35700318217277527 0.0 0.0 0.0 0.0 0.02775496058166027 0.5495555400848389 0.6317543387413025 0.34873148798942566 0.550000011920929 1.0 0.0 0.0 0.0 0.0
+amask 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 0 0 0 0 0
+omask 1 1 1 1 1 1 1 1 0 0 1 1 0 0 0 0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0
+end
+species small_fish
+name_ko 이름 없는 작은 민물고기
+# card_sha 96851e7da84f8b70
+mass_kg 0.05
+radius_m 0.04
+walk_mps 0.36
+run_mps 0.82
+swim_mps 0.36
+swim_fast_mps 0.36
+fly_mps 0.0
+cruise_mps 0.0
+dive_mps 0.0
+accel_mps2 7.5
+turn_dps 400.0
+lat_accel_mps2 6.0
+max_slope_deg 89.0
+step_m 0.0
+stamina_s 10.0
+stamina_recover_s 7.69
+burst_mps 0.0
+burst_s 0.0
+burst_exhaust_mps 0.0
+burst_exhaust_s 0.0
+ground 0
+swim 1
+fly 0
+needs_water 1
+wade_depth_m 0.0
+swim_depth_frac 0.21
+cruise_height_m 0.0
+ceiling_m 0.0
+takeoff_s 0.0
+sight_m 3.25
+fov_cos -0.1564344650402308
+smell_m 10.0
+night_vision 1.0
+rate_per_s 0.002
+energy_per_unit 49.0472
+drain_per_step 0.0032697777777777777
+reserve_days 3.0
+run_cost 3.0
+swim_cost 1.0
+fly_cost 1.0
+kill_mass_ratio 0.0
+reach_m 0.26
+attack_cd_s 1.0
+defense 0.0
+counter_reach_m 0.38
+maturity_days 1.0417
+litter 1.0
+gestation_days 0.2
+has_burst 0
+diet 0.0 0.0 0.0 0.0 0.0 0.0 1.0 1.0 0.0 0.0
+body_vec 0.1397940069437027 0.24082399904727936 0.09437556564807892 0.18379949033260345 1.0 0.09437556564807892 0.0 0.0 0.0 0.9888888597488403 0.6317543387413025 0.20911282300949097 0.550000011920929 0.0 1.0 0.0 0.0 0.0
+amask 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 0 0 0
+omask 1 1 1 1 1 1 1 1 0 1 1 1 1 0 0 0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 0 0 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0
+end
+species wolf
+name_ko 늑대
+# card_sha 489108553706c7d2
+mass_kg 40.0
+radius_m 0.3
+walk_mps 2.7
+run_mps 7.2
+swim_mps 0.0
+swim_fast_mps 0.0
+fly_mps 0.0
+cruise_mps 0.0
+dive_mps 0.0
+accel_mps2 20.0
+turn_dps 140.0
+lat_accel_mps2 7.0
+max_slope_deg 40.0
+step_m 0.35
+stamina_s 8.0
+stamina_recover_s 10.0
+burst_mps 13.5
+burst_s 1.6
+burst_exhaust_mps 1.8
+burst_exhaust_s 4.0
+ground 1
+swim 0
+fly 0
+needs_water 0
+wade_depth_m 0.4
+swim_depth_frac 0.0
+cruise_height_m 0.0
+ceiling_m 0.0
+takeoff_s 0.0
+sight_m 28.0
+fov_cos 0.25881904510252074
+smell_m 0.0
+night_vision 0.3
+rate_per_s 0.03689
+energy_per_unit 0.5
+drain_per_step 0.0006147777777777778
+reserve_days 8.0
+run_cost 3.0
+swim_cost 1.0
+fly_cost 1.0
+kill_mass_ratio 1.6
+reach_m 2.0
+attack_cd_s 1.0
+defense 0.0
+counter_reach_m 0.9
+maturity_days 1.5
+litter 1.0
+gestation_days 0.25
+has_burst 1
+diet 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 1.0 1.0
+body_vec 0.720412015914917 0.5908485054969788 0.4015635550022125 0.64581698179245 0.0 0.0 0.0 0.0 0.4686790704727173 0.4444444477558136 0.41157016158103943 0.5867778062820435 0.4166666567325592 0.0 0.0 1.0 0.4000000059604645 0.8207702040672302
+amask 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 0 0 0 1 0
+omask 1 1 1 1 1 1 1 1 0 0 1 1 0 0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0
+end
