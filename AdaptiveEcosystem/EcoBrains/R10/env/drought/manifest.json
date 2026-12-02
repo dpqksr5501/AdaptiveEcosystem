@@ -1,0 +1,95 @@
+{
+ "io_hash": "0xaadfc469c517fc96",
+ "species": [
+  "ariake_catfish",
+  "bighorn",
+  "boar",
+  "buffalo",
+  "common_carp",
+  "crow",
+  "deer",
+  "fox",
+  "golden_eagle",
+  "horse",
+  "jackrabbit",
+  "leopard",
+  "mink",
+  "rat",
+  "small_fish",
+  "wolf"
+ ],
+ "brains": {
+  "ariake_catfish": {
+   "src": "ckpt\\r10\\env_drought\\ariake_catfish_37000000.npz",
+   "decisions": 37000000,
+   "card_sha_match": true
+  },
+  "bighorn": {
+   "src": "ckpt\\r10\\env_drought\\bighorn_49000000.npz",
+   "decisions": 49000000,
+   "card_sha_match": true
+  },
+  "boar": {
+   "src": "ckpt\\r10\\env_drought\\boar_48000000.npz",
+   "decisions": 48000000,
+   "card_sha_match": true
+  },
+  "buffalo": {
+   "src": "ckpt\\r10\\env_drought\\buffalo_49000000.npz",
+   "decisions": 49000000,
+   "card_sha_match": true
+  },
+  "common_carp": {
+   "src": "ckpt\\r10\\env_drought\\common_carp_36000000.npz",
+   "decisions": 36000000,
+   "card_sha_match": true
+  },
+  "crow": {
+   "src": "ckpt\\r10\\env_drought\\crow_42000000.npz",
+   "decisions": 42000000,
+   "card_sha_match": true
+  },
+  "deer": {
+   "src": "ckpt\\r10\\env_drought\\deer_48000000.npz",
+   "decisions": 48000000,
+   "card_sha_match": true
+  },
+  "fox": {
+   "src": "ckpt\\r10\\env_drought\\fox_47000000.npz",
+   "decisions": 47000000,
+   "card_sha_match": true
+  },
+  "golden_eagle": null,
+  "horse": {
+   "src": "ckpt\\r10\\env_drought\\horse_49000000.npz",
+   "decisions": 49000000,
+   "card_sha_match": true
+  },
+  "jackrabbit": {
+   "src": "ckpt\\r10\\env_drought\\jackrabbit_49000000.npz",
+   "decisions": 49000000,
+   "card_sha_match": true
+  },
+  "leopard": null,
+  "mink": {
+   "src": "ckpt\\r10\\env_drought\\mink_37000000.npz",
+   "decisions": 37000000,
+   "card_sha_match": true
+  },
+  "rat": {
+   "src": "ckpt\\r10\\env_drought\\rat_49000000.npz",
+   "decisions": 49000000,
+   "card_sha_match": true
+  },
+  "small_fish": {
+   "src": "ckpt\\r10\\env_drought\\small_fish_37000000.npz",
+   "decisions": 37000000,
+   "card_sha_match": true
+  },
+  "wolf": {
+   "src": "ckpt\\r10\\env_drought\\wolf_45000000.npz",
+   "decisions": 45000000,
+   "card_sha_match": true
+  }
+ }
+}

@@ -85,7 +85,9 @@ Social Trait가 다른 계층의 Alive/Authority/Species/Policy를 임의로 생
 
 기존 JYU Herd Harness는 이미 Social 관찰자 구성을 갖췄다. M3 production EntityConfig에 Social Trait가 실제 포함되어 있는지는 에디터에서 별도로 확인한다. 이 작업에서는 `.uasset/.umap`을 변경하지 않았다. M3 Bootstrap의 Herbivore/이동 가드를 제거하거나 두 이동 경로를 같은 Entity에 섞지 않는다.
 
-## 6. JYU에서 확인하기
+## 6. 초기 JYU 재현 기록
+
+아래는 삭제 전 `Lvl_JYU`의 절차다. 같은 하네스 배치는 [이전 레벨 정리 기록](../Team/ECOSYSTEM_BRANCH_INTEGRATION_20261201.md#이전-테스트-레벨-정리)의 삭제 전 커밋을 사용한다.
 
 1. `Lvl_JYU`를 연다. 기존 Herd/Shelter HUD와 Shelter Anchor를 유지한다.
 2. Alarm Harness의 자동·연속 주입을 끈다. 기존 수동 경보를 Clear한다. Shelter HUD의 ThreatLocationOverride도 사용하지 않도록 끄고 좌표를 0으로 초기화한다.

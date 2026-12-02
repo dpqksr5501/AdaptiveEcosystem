@@ -145,6 +145,8 @@ JYU에서는 기존 캐릭터 위협 감지/예약을 계속 확인할 수 있�
 
 ### 6.1 에디터 실행과 로그 전달
 
+아래는 삭제 전 `Lvl_JYU`에 적용한 하네스 검증 절차다. 이후 통합 v3의 이동·점유는 [v3 Social 인계](JYU_V3_SOCIAL_HANDOFF.md)에서 확인한다. [이전 레벨 정리 기록](../Team/ECOSYSTEM_BRANCH_INTEGRATION_20261201.md#이전-테스트-레벨-정리)
+
 1. 최신 DLL을 사용하도록 에디터를 새로 열고 `Content/Map/Lvl_JYU`를 연다. 기존 Herd/Alarm/Shelter Harness와 Shelter Anchor 구성을 사용한다. 새 이동 컴포넌트를 추가하는 단계는 없다.
 2. 실제 캐릭터 접근 시험에서는 Alarm Harness의 **Continuous Threat를 끄고**, 수동 위협 주입을 하지 않는다. Shelter Harness의 **Use Threat Location Override를 끈다**. 캐릭터의 Eco Threat Source 컴포넌트는 `Threat Enabled=true`, `Threat Strength=1`로 둔다.
 3. Output Log 창을 열고 하단 Cmd 입력란에서 PIE 시작 전에 다음 명령을 실행한다.

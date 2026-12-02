@@ -1,7 +1,9 @@
 #include "EcoPolicyV3IntegratedProcessors.h"
 
 #include "AI/Policy/EcoBehaviorFragments.h"
+#include "AI/Policy/EcoDeerEncounterLearning.h"
 #include "AI/Behavior/EcoSpeciesAIFragments.h"
+#include "AI/Behavior/StateTree/EcoV3DeerDecisionTree.h"
 #include "Creature/Runtime/EcoCreatureMovement.h"
 #include "Creature/Audio/EcoFootstepAudioSet.h"
 #include "Creature/Runtime/EcoCreatureRuntimeTypes.h"
@@ -31,7 +33,10 @@
 #include "AI/Social/Shelter/EcoShelterLifecycleProcessor.h"
 #include "World/EcologyWorldSubsystem.h"
 #include "World/EcologyRegion.h"
+#include "World/EcoWorldClockSubsystem.h"
 #include "EcoLifeLocomotion.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #if !UE_BUILD_SHIPPING
 #include "Algo/BinarySearch.h"
 #include "Debug/EcoMoveTestSubsystem.h"
@@ -43,6 +48,38 @@
 
 namespace EcoPolicyV3IntegratedProcImpl
 {
+	struct FDeerDecisionRows
+	{
+		UEcoV3DeerDecisionTree* Tree;
+		const TArray<int64>& Ids;
+		int32 Epoch;
+		FName Region;
+
+		EcoWorldV3::FHerbDecisionSelector Selector()
+		{
+			return {this, Tree ? &Select : nullptr};
+		}
+
+		static std::int32_t Select(void* User, std::int32_t Row, std::int64_t Step, bool bRoute,
+			const EcoWorldV3::FHerbView& Herb, const std::uint8_t* Mask, double Energy, double Darkness)
+		{
+			const auto& Rows = *static_cast<const FDeerDecisionRows*>(User);
+			FEcoV3DeerDecisionInput Input;
+			Input.bRoute = bRoute;
+			Input.Energy = FMath::Clamp(Energy, 0.0, 1.0);
+			Input.Darkness = FMath::Clamp(Darkness, 0.0, 1.0);
+			Input.Food = Herb.Perception->Obs[EcoObservationV3::kObsFoodDensity];
+			Input.ThreatDistance = Herb.Perception->Obs[EcoObservationV3::kObsPredDist];
+			Input.bThreat = Herb.Perception->Threat.PredCount > 0;
+			Input.CurrentBehavior = Herb.Rep->Behavior;
+			for (int32 Slot = 0; Slot < EcoRepertoireV3::kNumBehaviors; ++Slot)
+			{
+				if (Mask[Slot]) Input.Mask |= 1 << Slot;
+			}
+			return Rows.Tree->Select(Rows.Epoch, Rows.Region, Rows.Ids[Row], Step, Input);
+		}
+	};
+
     const FName NativeDeerSpecies(TEXT("Herbivore"));
     const FName NativeWolfSpecies(TEXT("Wolf"));
 
@@ -65,24 +102,35 @@ namespace EcoPolicyV3IntegratedProcImpl
 		FEcoV3RegionContext* Ctx = nullptr;
 		const TArray<FEcoIntegratedV3Fragment*>* HerbInts = nullptr;
 		const TArray<FEcoIntegratedV3Fragment*>* WolfInts = nullptr;
+        const TArray<EcoWorldV3::FThreatAgent*>* WolfThreats = nullptr;
+        TArray<EcoRepertoireV3::FVec2, TInlineAllocator<8>> WolfPositions;
         const TArray<FEcoV3DeerRec>* Deer = nullptr;
         const TArray<int32>* Rows = nullptr;
         const TArray<int64>* HerbIds=nullptr;
         const TArray<int64>* WolfKeys=nullptr;
         TArray<uint8> CaptureMask;
+        TArray<double, TInlineAllocator<64>> InitialCoatSight;
+        int64 SightAuditWolf = 0;
         UEcoShelterSubsystem* Shelters = nullptr;
         const UEcoHerdMigrationSubsystem* Journeys=nullptr;
         double Now = 0;
         double AuthorityNow = -1.;
+        const FEcoDeerPlayerExperienceSettings* DeerExperienceSettings = nullptr;
+        double DeerExperienceTime = 0.;
+        double RegionalPlayerAttitude = 0.;
+        UEcoDeerEncounterLearning* EncounterLearning = nullptr;
+        double RegionalPlayerDamage = 0.;
+        double RegionalPlayerFeeding = 0.;
         bool bStaticMeshContact = false;
         FEcoV3StaticMeshMetrics* MoveMetrics = nullptr;
         EcoCreatureMovement::FGroundMoveStats* QueryStats() const { return MoveMetrics ? &MoveMetrics->Queries : nullptr; }
         mutable int32 LastCheckedDeer = INDEX_NONE;
+        bool UsesFunctionalBody() const { return Combat && Combat->UsesFunctionalTraits(); }
 
         float BodyRadius(const FEcoIntegratedV3Fragment& Link) const
         {
             return Ctx->Sim.Config.bEcosystemLife && Link.Individual.bInitialized
-                ? float(30 * Link.Individual.BodyScale(Ctx->Sim.T * EcoRepertoireV3::kStepSeconds)) : 30.f;
+                ? float(30 * Link.Individual.BodyWidth(Ctx->Sim.T * EcoRepertoireV3::kStepSeconds, UsesFunctionalBody())) : 30.f;
         }
         // Immutable pre-move positions, rebuilt once per native step. Contact
         // queries visit adjacent buckets, rather than every animal in the world.
@@ -209,12 +257,13 @@ namespace EcoPolicyV3IntegratedProcImpl
             D.Feedback->Report(R.ReservationId,Valid?EEcoShelterMovementStatus::Yielded:EEcoShelterMovementStatus::Failed);
     }
     void ObservePlayers(const FMoveAdapter& A,EcoLifeV3::FMemory& Memory,const EcoWorldV3::FVec2& Position,
-        const EcoWorldV3::FVec2& Head,double GroundZ,double Now,double Fov,double Radius,FName Species)
+        const EcoWorldV3::FVec2& Head,double GroundZ,double Now,double Fov,double Radius,FName Species,
+        FEcoDeerPlayerEncounter* Encounter = nullptr)
     {
         const auto* Set = A.Combat ? A.Combat->FootstepAudioSet.Get() : nullptr;
         const auto* Listener = Set ? Set->FindProfile(Species) : nullptr;
         if(Now<Memory.NextScan)return;
-        Memory.NextScan=Now+(Listener?.35:1.);Memory.Age(Now);
+        Memory.NextScan=Now+(Listener||Encounter?.35:1.);Memory.Age(Now);
         double Best=MAX_dbl;const EcoObservationV3::FThreatInput* Seen=nullptr;
         for(size_t K=0;K<A.Ctx->PlayerSamples.size();++K){
             const auto& Player=A.Ctx->PlayerSamples[K];
@@ -228,6 +277,7 @@ namespace EcoPolicyV3IntegratedProcImpl
             Seen=&Player;Best=D;
         }
         if(!Seen){
+            if (Encounter) Encounter->SeenAt = -1.;
             Memory.PursuitExposure=FMath::Max(0.,Memory.PursuitExposure-1);
             // Read the position of the recorded emission.
             const FEcoLifeNoiseSample* Heard=nullptr;double Nearest=MAX_dbl;float BestSignal=0.f;
@@ -265,11 +315,77 @@ namespace EcoPolicyV3IntegratedProcImpl
             return;
         }
         const double Closing=((Position.X-Seen->X)*Seen->VelX+(Position.Y-Seen->Y)*Seen->VelY)/Best;
+        if (Encounter)
+        {
+            Encounter->SeenPosition = FVector2D(Seen->X, Seen->Y);
+            Encounter->ClosingSpeed = EcoRepertoireV3::UnitsPerStepToCmPerSec(Closing);
+            Encounter->SeenAt = Now;
+        }
         const bool ClosingFast=Closing>.35&&Best<12;
         Memory.PursuitExposure=ClosingFast?FMath::Min(3.,Memory.PursuitExposure+1):FMath::Max(0.,Memory.PursuitExposure-1);
         const auto Kind=Memory.PursuitExposure>=2?EcoLifeV3::EEncounter::Pursuit:ClosingFast?EcoLifeV3::EEncounter::FastApproach:EcoLifeV3::EEncounter::Harmless;
         Memory.Observe(Kind,EcoLifeV3::Mix(uint64(Now/5)+1),Now,Now,Seen->X,Seen->Y);
     }
+
+    struct FRegionalEncounterResult
+    {
+        double DistanceCm = -1.;
+        double AlertCm = 0.;
+        double RetreatCm = 0.;
+        EEcoDeerPlayerResponse Response = EEcoDeerPlayerResponse::None;
+    };
+
+    FRegionalEncounterResult EvaluateRegionalEncounter(const FMoveAdapter& A, const FEcoDeerPlayerEncounter& Encounter,
+        const EcoWorldV3::FVec2& Position, double Now, double Radius)
+    {
+        FRegionalEncounterResult Result;
+        if (!A.DeerExperienceSettings || Encounter.SeenAt < 0. || Now - Encounter.SeenAt > .5) return Result;
+
+        namespace R = EcoRepertoireV3;
+        const auto& Settings = *A.DeerExperienceSettings;
+        const double SightCm = R::UnitsToCm(FMath::Min(18., Radius));
+        const double DistanceCm = R::UnitsToCm(FVector2D::Distance(Encounter.SeenPosition, FVector2D(Position.X, Position.Y)));
+        if (DistanceCm > SightCm) return Result;
+
+        const double Effect = A.RegionalPlayerAttitude * FMath::Clamp(Settings.Sensitivity, 0.f, 3.f);
+        const double Approach = FMath::Clamp(Encounter.ClosingSpeed / 900., 0., 1.)
+            * FMath::Clamp(Settings.FastApproachBonus, 0.f, 1500.f);
+        const double Margin = FMath::Clamp(Settings.ReleaseMargin, 0.f, 1500.f);
+        Result.DistanceCm = DistanceCm;
+        Result.AlertCm = FMath::Clamp(Settings.AlertDistance + Effect * Settings.AlertDistanceShift + Approach,
+            FMath::Min(300., SightCm), SightCm);
+        Result.RetreatCm = FMath::Clamp(Settings.RetreatDistance + Effect * Settings.RetreatDistanceShift + .5 * Approach,
+            FMath::Min(100., Result.AlertCm), Result.AlertCm);
+        const double RetreatLimit = Encounter.Response == EEcoDeerPlayerResponse::Retreat
+            ? FMath::Min(SightCm, Result.RetreatCm + Margin) : Result.RetreatCm;
+        const double AlertLimit = Encounter.Response != EEcoDeerPlayerResponse::None
+            ? FMath::Min(SightCm, Result.AlertCm + Margin) : Result.AlertCm;
+        if (DistanceCm <= RetreatLimit) Result.Response = EEcoDeerPlayerResponse::Retreat;
+        else if (DistanceCm <= AlertLimit) Result.Response = EEcoDeerPlayerResponse::Alert;
+        return Result;
+    }
+
+    double IntegratedFeedOffer(void* User, int32 Index, const EcoWorldV3::FHerbView& H, bool bCaught)
+    {
+        const auto& A = *static_cast<const FMoveAdapter*>(User);
+        const auto& D = (*A.Deer)[(*A.Rows)[Index]];
+        const bool bCanEat = !bCaught && H.Perception->Threat.PredCount == 0 && !Traveling(User, Index)
+            && H.Rep->Behavior != EcoRepertoireV3::kSleep && H.Rep->Behavior != EcoRepertoireV3::kHide
+            && H.Rep->Behavior != EcoRepertoireV3::kFlee && H.Decision->KeepActive != EcoWorldV3::kKeepPanic
+            && H.Decision->KeepActive != EcoWorldV3::kKeepShelter
+            && D.Int->Individual.Memory.Response != EcoLifeV3::EResponse::Retreat
+            && (!D.SocialAudit || (D.SocialAudit->AppliedReservation == 0 && D.SocialAudit->Applied != EEcoV3SocialControl::Flee));
+        return A.Combat->OfferDeerFeed(D.Id, *A.Ctx, D.Region,
+            A.Ctx->UnitsToCm(H.Body->Pos.X, H.Body->Pos.Y, D.Int->GroundZ), A.DeerExperienceTime, bCanEat);
+    }
+
+    void IntegratedFeedResolved(void* User, int32 Index, double EnergyFraction)
+    {
+        const auto& A = *static_cast<const FMoveAdapter*>(User);
+        const auto& D = (*A.Deer)[(*A.Rows)[Index]];
+        A.Combat->ResolveDeerFeed(D.Id, D.Region, A.DeerExperienceTime, EnergyFraction);
+    }
+
     void LifeLocomotion(const FMoveAdapter& A,int32 Index,const EcoWorldV3::FHerbView& H)
     {
         namespace R=EcoRepertoireV3;
@@ -282,6 +398,10 @@ namespace EcoPolicyV3IntegratedProcImpl
         const double Now=W.T*R::kStepSeconds;
         const bool Graze=!Journey&&H.Rep->Behavior==R::kGraze&&Life.Memory.Response==EcoLifeV3::EResponse::Policy
             &&H.Decision->KeepActive!=EcoWorldV3::kKeepPanic&&H.Decision->KeepActive!=EcoWorldV3::kKeepShelter;
+        static const bool bForageApproachTrial = FParse::Param(FCommandLine::Get(), TEXT("EcoIslandNativeForageApproach"));
+        static const FName Grassland(TEXT("Grassland"));
+        const bool bCommitToForage = bForageApproachTrial && A.RegionId == Grassland
+            && H.Body->Energy < .30 * C.MaxEnergy;
         auto Walk=[&](R::FVec2 Direction){
             H.Control->Gait=R::kGaitWalk;H.Control->Velocity=R::Scale(R::Normalize(Direction),C.HerbSpeed*C.GaitSpeed[R::kGaitWalk]);
             H.Control->EatMult=C.GaitEat[R::kGaitWalk];H.Control->DrainMult=C.GaitDrain[R::kGaitWalk];H.Control->bStill=false;
@@ -318,6 +438,13 @@ namespace EcoPolicyV3IntegratedProcImpl
                     Life.ForageCell=-1;Life.NextForageScan=0;Life.ForageOriginX=A.Ctx->OriginCm.X;Life.ForageOriginY=A.Ctx->OriginCm.Y;
                 }
                 const double Range=EcoWorldV3::SeePredNow(W);
+                const auto HasUsableTarget = [&]{
+                    return Life.ForageCell >= 0 && Life.ForageCell < int32(G.Food.size())
+                        && G.Food[Life.ForageCell] >= .012
+                        && R::SizeSquared(R::Sub(CellCenter(Life.ForageCell), H.Body->Pos)) <= Range * Range;
+                };
+                if (bCommitToForage && Life.ForageCell >= 0 && !HasUsableTarget())
+                    Life.NextForageScan = Now;
                 if(Now>=Life.NextForageScan){
                     Life.NextForageScan=Now+1;Life.ForageCell=-1;
                     struct FCandidate{int32 Cell;double Score;};TArray<FCandidate> Candidates;
@@ -335,7 +462,7 @@ namespace EcoPolicyV3IntegratedProcImpl
                     for(int32 J=FMath::Max(0,Y-Radius);J<=FMath::Min(G.Gw-1,Y+Radius);++J)
                         for(int32 I=FMath::Max(0,X-Radius);I<=FMath::Min(G.Gw-1,X+Radius);++I){
                             const int32 Cell=J*G.Gw+I;if(G.Food[Cell]<.02||(!G.Habitats.empty()&&!G.Habitats[Cell].bGroundUsable))continue;
-                            if(bCanGrazeHere&&Cell==LocalCell)continue;
+                            if((bCanGrazeHere||bCommitToForage)&&Cell==LocalCell)continue;
                             const R::FVec2 Q{(I+.5)*G.Cell,(J+.5)*G.Cell},Delta=R::Sub(Q,H.Body->Pos);
                             const double Dist=std::hypot(Delta.X,Delta.Y);if(Dist>Range||Dist<.01)continue;
                             if((Delta.X*H.Body->Head.X+Delta.Y*H.Body->Head.Y)/Dist<W.ObsCfg.ThreatFovCos||G.BlocksSight(H.Body->Pos.X,H.Body->Pos.Y,Q.X,Q.Y))continue;
@@ -363,24 +490,36 @@ namespace EcoPolicyV3IntegratedProcImpl
                         if(A.Sub->UsesTerrain()&&!A.Sub->TraceMove(A.RegionId,P,Target,Z,false,30.f))continue;
                         if(A.Sub->GetWorld()->LineTraceTestByObjectType(P+FVector(0,0,60),FVector(Target.X,Target.Y,Z+30),
                             FCollisionObjectQueryParams(ECC_WorldStatic),FCollisionQueryParams(SCENE_QUERY_STAT(EcoLifeFoodSight),false)))continue;
-                        Life.ForageCell=Cell;break;
+                        Life.ForageCell=Cell;
+                        if (bCommitToForage)
+                        {
+                            // Give a hungry deer time to cross to visible, reachable food before reranking it.
+                            // The existing motion and payment still use the walked path and actual occupied cell.
+                            const double Speed = C.HerbSpeed * C.GaitSpeed[R::kGaitWalk] * Life.SpeedScale(Now)
+                                * (H.Body->bWeak ? W.Config.WildReserve.WeakSpeed : 1.);
+                            const double Distance = std::sqrt(R::SizeSquared(R::Sub(Q, H.Body->Pos)));
+                            Life.NextForageScan = Now + FMath::Clamp(Distance / FMath::Max(.01, Speed), 1., 4.);
+                        }
+                        break;
                     }
                 }
                 bool bWalkToFood=false;
-                if(Life.ForageCell>=0&&(!bCanGrazeHere||Life.ForageCell!=LocalCell)
-                    &&Life.ForageCell<int32(G.Food.size())&&G.Food[Life.ForageCell]>=.012){
+                if(HasUsableTarget() && (!bCanGrazeHere || Life.ForageCell != LocalCell)){
                     const R::FVec2 Q=CellCenter(Life.ForageCell);
-                    if(R::SizeSquared(R::Sub(Q,H.Body->Pos))<=Range*Range){
-                        Walk(R::Sub(Q,H.Body->Pos));
-                        Life.MotionReason=1;
-                        bWalkToFood=true;
+                    Walk(R::Sub(Q,H.Body->Pos));
+                    Life.MotionReason=1;
+                    bWalkToFood=true;
 #if !UE_BUILD_SHIPPING
-                        A.ObserveLocalGoal(Index, TEXT("ForageCell"), Life.ForageCell, Q);
+                    A.ObserveLocalGoal(Index, TEXT("ForageCell"), Life.ForageCell, Q);
 #endif
-                    }
                 }
                 if(bCanGrazeHere&&!bWalkToFood)GrazeHere();
             }
+        }
+        else if (bCommitToForage && Life.ForageCell >= 0)
+        {
+            Life.ForageCell = -1;
+            Life.NextForageScan = Now;
         }
         // Family is a local intent inside the existing Native writer. Never override danger,
         // a journey, hunger, Social reservations or a refuge arrival with attachment behavior.
@@ -453,7 +592,7 @@ namespace EcoPolicyV3IntegratedProcImpl
                     const auto* Context=A.Sub->GetContext(Other.Int->ContextIndex);if(!Context)continue;
                     const R::FVec2 Q{Other.View.Body->Pos.X+(Context->OriginCm.X-A.Ctx->OriginCm.X)/R::kUnitCm,
                         Other.View.Body->Pos.Y+(Context->OriginCm.Y-A.Ctx->OriginCm.Y)/R::kUnitCm};
-                    const double Clearance=.5*(Life.BodyScale(Now)+Other.Int->Individual.BodyScale(Now));
+                    const double Clearance=.5*(Life.BodyWidth(Now,A.UsesFunctionalBody())+Other.Int->Individual.BodyWidth(Now,A.UsesFunctionalBody()));
                     Separation=R::Add(Separation,EcoLifeMotion::Separation(H.Body->Pos,Q,Clearance,uint64(D.Id),uint64(Other.Id)));
                 }
             if(R::SizeSquared(Separation)>1.e-8){
@@ -492,7 +631,7 @@ namespace EcoPolicyV3IntegratedProcImpl
         }
         const bool Hide=H.Rep->Behavior==R::kHide,Sleep=H.Rep->Behavior==R::kSleep;
         if(!Hide&&!Sleep){S.Cover=-1;S.Phase=0;S.SettledSince=-1;return;}
-        const auto& W=A.Ctx->Sim;const double Now=W.T*R::kStepSeconds,Body=.15*Life.BodyScale(Now);
+        const auto& W=A.Ctx->Sim;const double Now=W.T*R::kStepSeconds,Body=.15*Life.BodyWidth(Now,A.UsesFunctionalBody());
         int32 Cover=Hide?H.Rep->HideTarget:-1;
         if(Sleep)for(int32 K=0;K<int32(W.Config.Covers.size());++K){const auto& C=W.Config.Covers[K];
             if(C.Radius>0&&std::hypot(C.X-H.Body->Pos.X,C.Y-H.Body->Pos.Y)<C.Radius){Cover=K;break;}}
@@ -642,14 +781,72 @@ namespace EcoPolicyV3IntegratedProcImpl
                 const double SimTime=A.Ctx->Sim.T*EcoRepertoireV3::kStepSeconds;
                 auto& Memory=Life.Memory;
                 const bool Awake=H.Rep->Behavior!=EcoRepertoireV3::kSleep;
-                if(Awake)ObservePlayers(A,Memory,H.Body->Pos,H.Body->Head,(*A.Deer)[(*A.Rows)[Index]].Int->GroundZ,SimTime,A.Ctx->Sim.ObsCfg.ThreatFovCos,EcoWorldV3::SeePredNow(A.Ctx->Sim),TEXT("Herbivore"));
-                const double X=Memory.LastX-H.Body->Pos.X,Y=Memory.LastY-H.Body->Pos.Y;
-                const double Distance=FMath::Sqrt(X*X+Y*Y);
+                auto& Encounter = DeerRow.Int->PlayerEncounter;
+                const bool bRegional = A.DeerExperienceSettings && DeerRow.Region == A.RegionId;
+                if (!bRegional || !Awake || Encounter.Region != DeerRow.Region)
+                {
+                    Encounter = {};
+                    if (bRegional) Encounter.Region = DeerRow.Region;
+                }
+                const double SightRadius = EcoWorldV3::SeePredNow(A.Ctx->Sim);
+                if (Awake) ObservePlayers(A, Memory, H.Body->Pos, H.Body->Head, DeerRow.Int->GroundZ, SimTime,
+                    A.Ctx->Sim.ObsCfg.ThreatFovCos, SightRadius, NativeDeerSpecies, bRegional ? &Encounter : nullptr);
+                double X=Memory.LastX-H.Body->Pos.X,Y=Memory.LastY-H.Body->Pos.Y;
+                double Distance=FMath::Sqrt(X*X+Y*Y);
                 const bool bSocialOwnsControl = bUseSocialControl && DeerRow.SocialAudit
                     && (DeerRow.SocialAudit->AppliedReservation > 0 || DeerRow.SocialAudit->Applied == EEcoV3SocialControl::Flee);
                 const bool Safe=H.Decision->KeepActive!=EcoWorldV3::kKeepPanic&&H.Decision->KeepActive!=EcoWorldV3::kKeepShelter
                     &&Awake&&H.Perception->Threat.PredCount==0&&H.Body->Energy>.25&&!bSocialOwnsControl;
-                const auto Response=Memory.Decide(SimTime,Distance,Safe,bTraveling);
+                auto Response=Memory.Decide(SimTime,Distance,Safe,bTraveling);
+                const bool bRecentDamage = Memory.LastDamage >= 0. && SimTime - Memory.LastDamage < 8.;
+                const bool bRecentAlarm = Memory.LastThreat >= 0. && SimTime - Memory.LastThreat < 5.
+                    && (Memory.LastKind == EcoLifeV3::EEncounter::Surprise || Memory.LastKind == EcoLifeV3::EEncounter::WitnessLoss);
+                const bool bUseRegionalResponse = bRegional && Safe && !bTraveling && H.Control->Gait != EcoRepertoireV3::kGaitRun
+                    && H.Rep->Behavior != EcoRepertoireV3::kHide && H.Rep->Behavior != EcoRepertoireV3::kFlee
+                    && !bRecentDamage && !bRecentAlarm;
+                auto Regional = bUseRegionalResponse
+                    ? EvaluateRegionalEncounter(A, Encounter, H.Body->Pos, SimTime, SightRadius) : FRegionalEncounterResult{};
+                TOptional<EEcoDeerPlayerResponse> Learned;
+                if (A.EncounterLearning)
+                {
+                    const double RadiusCm = EcoRepertoireV3::UnitsToCm(FMath::Min(18., SightRadius));
+                    const double MaxEnergy = A.Ctx->Sim.RepCfg.MaxEnergy;
+                    if (Regional.DistanceCm >= 0. && RadiusCm > 0. && MaxEnergy > 0.)
+                        Learned = A.EncounterLearning->Decide(A.RegionId, DeerRow.Id, A.Ctx->Sim.T,
+                            Regional.DistanceCm / RadiusCm, Encounter.ClosingSpeed, H.Body->Energy / MaxEnergy,
+                            A.RegionalPlayerDamage, A.RegionalPlayerFeeding);
+                    if (Learned) Regional.Response = *Learned;
+                    else A.EncounterLearning->EndEncounter(A.RegionId, DeerRow.Id, DeerRow.Region != A.RegionId);
+                }
+                if (Regional.DistanceCm >= 0.)
+                {
+                    X = Encounter.SeenPosition.X - H.Body->Pos.X;
+                    Y = Encounter.SeenPosition.Y - H.Body->Pos.Y;
+                    Distance = EcoRepertoireV3::CmToUnits(Regional.DistanceCm);
+                    Response = Regional.Response == EEcoDeerPlayerResponse::Retreat ? EcoLifeV3::EResponse::Retreat
+                        : Regional.Response == EEcoDeerPlayerResponse::Alert ? EcoLifeV3::EResponse::Vigilant
+                        : EcoLifeV3::EResponse::Policy;
+                    Memory.Response = Response;
+                }
+                if (bRegional && A.DeerExperienceSettings->bLog && Regional.Response != EEcoDeerPlayerResponse::None
+                    && Regional.Response != Encounter.Response)
+                {
+                    UE_LOG(LogEcoPolicyV3I, Log, TEXT("[Eco Deer Experience] Region=%s Species=Herbivore Deer=%lld Response=%s DistanceCm=%.0f AlertCm=%.0f RetreatCm=%.0f Attitude=%.3f"),
+                        *DeerRow.Region.ToString(), DeerRow.Id,
+                        Regional.Response == EEcoDeerPlayerResponse::Alert ? TEXT("Alert") : TEXT("Retreat"),
+                        Regional.DistanceCm, Regional.AlertCm, Regional.RetreatCm, A.RegionalPlayerAttitude);
+                }
+                Encounter.Response = Regional.Response;
+#if !UE_BUILD_SHIPPING
+                if (Sample && bRegional)
+                {
+                    Sample->RegionalPlayerAttitude = A.RegionalPlayerAttitude;
+                    Sample->PlayerDistanceCm = Regional.DistanceCm;
+                    Sample->PlayerAlertCm = Regional.AlertCm;
+                    Sample->PlayerRetreatCm = Regional.RetreatCm;
+                    Sample->RegionalPlayerResponse = uint8(Regional.Response);
+                }
+#endif
                 if(Response!=EcoLifeV3::EResponse::Policy){
                     const double Direction=Response==EcoLifeV3::EResponse::Retreat?-1:Response==EcoLifeV3::EResponse::Curious?1:0;
                     const double V=A.Ctx->Sim.RepCfg.HerbSpeed*(Direction<0?A.Ctx->Sim.RepCfg.GaitSpeed[EcoRepertoireV3::kGaitRun]:.3);
@@ -670,6 +867,15 @@ namespace EcoPolicyV3IntegratedProcImpl
                     H.Control->EatMult=0;H.Control->DrainMult=1;H.Control->bStill=!Direction;
                     if(Direction<0){H.Control->Gait=EcoRepertoireV3::kGaitRun;H.Control->DrainMult=A.Ctx->Sim.RepCfg.GaitDrain[EcoRepertoireV3::kGaitRun];}
                     if(UnknownEscape){H.Control->Gait=EcoRepertoireV3::kGaitWalk;H.Control->bStill=false;}
+                    if (Regional.Response != EEcoDeerPlayerResponse::None)
+                    {
+                        H.Control->bHasFace = Regional.Response == EEcoDeerPlayerResponse::Alert && Distance > .01;
+                        if (H.Control->bHasFace) H.Control->Face = {X / Distance, Y / Distance};
+#if !UE_BUILD_SHIPPING
+                        if (Sample && Regional.Response == EEcoDeerPlayerResponse::Retreat && Distance > .01)
+                            Sample->FleeDirection = FVector2D(-X / Distance, -Y / Distance);
+#endif
+                    }
                     if(Direction<0||UnknownEscape){
                         const double ActualSpeed=FMath::Sqrt(FMath::Square(H.Control->Velocity.X)+FMath::Square(H.Control->Velocity.Y));
                         if(ActualSpeed>.001){
@@ -712,9 +918,20 @@ namespace EcoPolicyV3IntegratedProcImpl
                     if (EnergyFraction >= MealStop && !bLowReserve)
                         H.Control->EatMult = 0.;
                 }
-                const double Speed=Life.SpeedScale(SimTime);
+                const bool bRunning = H.Control->Gait == EcoRepertoireV3::kGaitRun;
+                const auto Traits = Life.FunctionalTraits(SimTime, A.UsesFunctionalBody());
+                const double Speed=Life.SpeedScale(SimTime) * (bRunning ? Traits.DriveScale() : 1.);
                 H.Control->Velocity.X*=Speed;H.Control->Velocity.Y*=Speed;
-                H.Control->DrainMult*=Life.Maintenance();
+                H.Control->DrainMult*=Life.Maintenance() * (bRunning ? Traits.ActiveCost() : Traits.RestCost());
+                if (Learned)
+                {
+                    const bool bApplied = *Learned == EEcoDeerPlayerResponse::None
+                        || (*Learned == EEcoDeerPlayerResponse::Alert && H.Control->bStill && H.Control->bHasFace)
+                        || (*Learned == EEcoDeerPlayerResponse::Retreat && H.Control->Gait == EcoRepertoireV3::kGaitRun
+                            && X * H.Control->Velocity.X + Y * H.Control->Velocity.Y < 0.);
+                    if (bApplied) A.EncounterLearning->ConfirmAction(A.RegionId, DeerRow.Id);
+                    else A.EncounterLearning->EndEncounter(A.RegionId, DeerRow.Id);
+                }
             }
         }
         if (bWaitingForRegion)
@@ -738,14 +955,35 @@ namespace EcoPolicyV3IntegratedProcImpl
 #endif
     }
 
+    void LogInitialCoatSight(void* User, int32 Index, double Distance, double Perceived, double NeutralRange, bool bVisible)
+    {
+        const auto& Adapter = *static_cast<FMoveAdapter*>(User);
+        const auto& Life = (*Adapter.HerbInts)[Index]->Individual;
+        UE_LOG(LogEcoPolicyV3I, Log, TEXT("[Eco Snow Coat Sight] Wolf=%lld Deer=%lld At=%.4f Coat=%.9f Distance=%.5f Perceived=%.5f NeutralRange=%.5f Visible=%d"),
+            Adapter.SightAuditWolf, (*Adapter.HerbIds)[Index], Adapter.AuthorityNow, Life.Genome.Coat,
+            Distance, Perceived, NeutralRange, bVisible);
+    }
+
     void EvidenceThreatHook(void* User,int32 Index,EcoWorldV3::FThreatAgent& Threat,EcoThreatV3::FThreatStepInput& Input)
     {
         auto& A=*static_cast<FMoveAdapter*>(User);
         if(!A.Ctx->Sim.Config.bEcosystemLife||!A.WolfInts||!A.WolfInts->IsValidIndex(Index))return;
+        if (A.InitialCoatSight.Num() == Input.NumPrey && Input.NumPrey > 0)
+            Input.InitialCoatSightScale = A.InitialCoatSight.GetData();
         auto& Link=*(*A.WolfInts)[Index];auto& I=Link.Individual.Investigation;
         const double Now=A.Ctx->Sim.T*EcoRepertoireV3::kStepSeconds;
         auto& Life=Link.Individual;
+        if (!A.WolfPositions.IsEmpty()) Life.FamilyMode = 0;
         const int64 WolfId = A.WolfKeys && A.WolfKeys->IsValidIndex(Index) ? (*A.WolfKeys)[Index] : 0;
+        static const bool bAuditSnowCoat = FParse::Param(FCommandLine::Get(), TEXT("EcoSnowCoatSightAudit"));
+        static const FName Snowfield(TEXT("Snowfield"));
+        if (bAuditSnowCoat && A.RegionId == Snowfield && WolfId > 0 && A.HerbIds
+            && A.HerbIds->Num() == Input.NumPrey && A.InitialCoatSight.Num() == Input.NumPrey)
+        {
+            A.SightAuditWolf = WolfId;
+            Input.AuditInitialSight = &LogInitialCoatSight;
+            Input.SightAuditUser = &A;
+        }
         if (A.Combat && WolfId > 0)
         {
             FVector Ignored;
@@ -762,13 +1000,14 @@ namespace EcoPolicyV3IntegratedProcImpl
                     WolfId, Life.MealCycle.bSeeking, Life.Nutrition);
         }
         const bool bMayFeed = !bAdaptive || Life.MealCycle.bSeeking;
+        const auto Traits = Life.FunctionalTraits(Now, A.UsesFunctionalBody());
         if(!Life.PredatorStep(Now,Threat.State.PosX,Threat.State.PosY,Threat.Last.bRunning,EcoRepertoireV3::kStepSeconds,
-            bMayFeed,bAdaptive?.92:1.)){
+            bMayFeed,bAdaptive?.92:1.,Threat.Last.bRunning ? Traits.ActiveCost() : Traits.RestCost())){
             Threat.bDead=true;I.Cancel(Now);Life.AbandonMeat();Input.bHuntingAllowed=false;return;
         }
         if(Life.BaseSpeed<=0){Life.BaseSpeed=Threat.Spec.BaseSpeed;Life.BaseCatchRadius=Threat.Spec.CatchRadius;}
-        Threat.Spec.BaseSpeed=Life.BaseSpeed*Life.SpeedScale(Now)*(Life.Nutrition<.15?.7:1.);
-        Threat.Spec.CatchRadius=Life.BaseCatchRadius*Life.BodyScale(Now);
+        Threat.Spec.BaseSpeed=Life.BaseSpeed*Life.SpeedScale(Now)*Traits.DriveScale()*(Life.Nutrition<.15?.7:1.);
+        Threat.Spec.CatchRadius=Life.BaseCatchRadius*Life.BodyScale(Now)*Traits.ReachScale();
         Input.bHuntingAllowed=Input.bHuntingAllowed&&(bAdaptive?bMayFeed:Life.Nutrition<.9);
         if(Life.MealRemaining>0&&Now<Life.MealExpires&&(bAdaptive?bMayFeed:(Life.Nutrition<.9||Life.bFeedingMeat))){
             const double X=Life.MealX-Threat.State.PosX,Y=Life.MealY-Threat.State.PosY,D=FMath::Sqrt(X*X+Y*Y);
@@ -828,6 +1067,66 @@ namespace EcoPolicyV3IntegratedProcImpl
             return !A.Ctx->Sim.Food.BlocksSight(Threat.State.PosX,Threat.State.PosY,X,Y)
                 &&!A.Sub->GetWorld()->LineTraceTestByObjectType(Start,End,FCollisionObjectQueryParams(ECC_WorldStatic),FCollisionQueryParams(SCENE_QUERY_STAT(EcoHuntSight),false));
         };
+        if (!Input.bResourceApproach && Response == EcoLifeV3::EResponse::Policy && !Threat.State.bAsleep
+            && !Threat.Last.bRunning && WolfId > 0 && !A.WolfPositions.IsEmpty())
+        {
+            // A dependent approaches a visible parent with surplus. A parent that is already
+            // close enough to help waits, leaving pursuit, player combat and self-feeding first.
+            const bool bYoung = Life.Origin == EcoLifeV3::EOrigin::NaturalBirth && Life.AgeFraction(Now) < 1.;
+            constexpr double Reserve = .55;
+            constexpr double SeekParentBelow = .45;
+            if ((bYoung && Life.Nutrition < SeekParentBelow) || (!bYoung && Life.AgeFraction(Now) >= 1. && Life.Nutrition > Reserve))
+            {
+                namespace R = EcoRepertoireV3;
+                const double Maximum = bYoung ? EcoWorldV3::WolfViewNow(A.Ctx->Sim) : 650. / R::kUnitCm;
+                double BestDistance = Maximum;
+                int64 BestId = MAX_int64;
+                R::FVec2 Toward{};
+                for (int32 Other = 0; Other < A.WolfPositions.Num(); ++Other)
+                {
+                    if (Other == Index) continue;
+                    const int64 RelatedId = (*A.WolfKeys)[Other];
+                    const auto& OtherLink = *(*A.WolfInts)[Other];
+                    const auto& OtherLife = OtherLink.Individual;
+                    const auto& OtherThreat = *(*A.WolfThreats)[Other];
+                    if (!OtherLink.bAdopted || !OtherLife.bInitialized || OtherLink.bDead || OtherThreat.bDead) continue;
+                    const bool bFamily = bYoung
+                        ? (RelatedId == Life.ParentA || RelatedId == Life.ParentB) && OtherLife.Nutrition > Reserve
+                        : OtherLife.Origin == EcoLifeV3::EOrigin::NaturalBirth && OtherLife.AgeFraction(Now) < 1.
+                            && (WolfId == OtherLife.ParentA || WolfId == OtherLife.ParentB)
+                            && OtherLife.Nutrition < SeekParentBelow && !OtherThreat.Last.bRunning;
+                    if (!bFamily) continue;
+                    const auto [X, Y] = A.WolfPositions[Other];
+                    const R::FVec2 Delta{X - Threat.State.PosX, Y - Threat.State.PosY};
+                    const double Distance = std::hypot(Delta.X, Delta.Y);
+                    if (Distance > BestDistance || (Distance == BestDistance && RelatedId >= BestId)
+                        || !ClearLine(X, Y, OtherLink.PrevGroundZ)) continue;
+                    const FVector Start = A.Ctx->UnitsToCm(Threat.State.PosX, Threat.State.PosY, Link.GroundZ);
+                    const FVector End = A.Ctx->UnitsToCm(X, Y, OtherLink.PrevGroundZ);
+                    double GroundZ = End.Z;
+                    if (A.Sub->UsesTerrain() && (!A.Sub->TraceMove(A.RegionId, Start, End, GroundZ)
+                        || FMath::Abs(GroundZ - End.Z) > 60.)) continue;
+                    BestId = RelatedId;
+                    BestDistance = Distance;
+                    Toward = R::Normalize(Delta);
+                }
+                if (BestId != MAX_int64)
+                {
+                    Input.bHuntingAllowed = false;
+                    Input.bResourceApproach = true;
+                    Input.bResourceWait = !bYoung || BestDistance <= 250. / R::kUnitCm;
+                    Input.ResourceDirX = Toward.X;
+                    Input.ResourceDirY = Toward.Y;
+                    if (bYoung)
+                    {
+                        Life.FamilyMode = 2;
+                        Life.FamilyObserved = BestId;
+                    }
+                    I.Cancel(Now);
+                    return;
+                }
+            }
+        }
         A.CaptureMask.Init(1,Input.NumPrey);
         for(int32 K=0;K<Input.NumPrey;++K){const auto& P=Input.Prey[K];
             const double DistanceSquared=FMath::Square(P.X-Threat.State.PosX)+FMath::Square(P.Y-Threat.State.PosY);
@@ -910,7 +1209,6 @@ namespace EcoPolicyV3IntegratedProcImpl
     {
         if(!A.Ctx->Sim.Config.bEcosystemLife)return true;
         namespace R=EcoRepertoireV3;const auto& D=(*A.Deer)[(*A.Rows)[Index]];
-        const double Now=A.Ctx->Sim.T*R::kStepSeconds;
         const FIntPoint Center(FMath::FloorToInt((From.X+A.Ctx->OriginCm.X/R::kUnitCm)/2),FMath::FloorToInt((From.Y+A.Ctx->OriginCm.Y/R::kUnitCm)/2));
         int32 Visited=0;
         for(int32 Y=-1;Y<=1;++Y)for(int32 X=-1;X<=1;++X)if(const auto* Bucket=A.BodyBuckets.Find(Center+FIntPoint(X,Y)))
@@ -920,7 +1218,7 @@ namespace EcoPolicyV3IntegratedProcImpl
                 const R::FVec2 Q{Other.View.Body->Pos.X+(Context->OriginCm.X-A.Ctx->OriginCm.X)/R::kUnitCm,
                     Other.View.Body->Pos.Y+(Context->OriginCm.Y-A.Ctx->OriginCm.Y)/R::kUnitCm};
                 // Same 30cm scaled body radius as the terrain movement writer.
-                const double Clearance=30*(D.Int->Individual.BodyScale(Now)+Other.Int->Individual.BodyScale(Now))/R::kUnitCm;
+                const double Clearance=(A.BodyRadius(*D.Int)+A.BodyRadius(*Other.Int))/R::kUnitCm;
                 if(!EcoLifeMotion::AllowsMotion(From,To,Q,Clearance))return false;
             }
         return true;
@@ -1449,6 +1747,16 @@ void UEcoPolicyV3IntegratedStepProcessor::ExecuteSteps(FMassEntityManager& Entit
 		}
 	}
 
+	auto* DecisionTree = Sub->GetDeerDecisionTree();
+	const auto* DecisionClock = World->GetSubsystem<UEcoWorldClockSubsystem>();
+	const int32 DecisionEpoch = DecisionClock ? DecisionClock->GetServerTime().WorldEpoch : 0;
+	if (DecisionTree)
+	{
+		TSet<int64> LiveDeer;
+		LiveDeer.Reserve(Deer.Num());
+		for (const auto& Row : Deer) LiveDeer.Add(Row.Id);
+		DecisionTree->RemoveMissingAgents(LiveDeer);
+	}
     TArray<int64> StableViewIds;
 	auto BuildViews = [this,&StableViewIds](int32 c)
 	{
@@ -1473,6 +1781,13 @@ void UEcoPolicyV3IntegratedStepProcessor::ExecuteSteps(FMassEntityManager& Entit
     AEcoCreatureIntegrationSpawner* CombatOwner=nullptr;
     for(TActorIterator<AEcoCreatureIntegrationSpawner> It(World);It;++It)
         if(It->bUseV3Policy && It->bEnableEcosystemLife && It->IsRuntimeReady()) { CombatOwner=*It; break; }
+    auto* EncounterLearning = World->GetSubsystem<UEcoDeerEncounterLearning>();
+    if (EncounterLearning && EncounterLearning->IsActive())
+    {
+        TMap<int64, FName> LiveRegions;
+        for (const auto& Row : Deer) LiveRegions.Add(Row.Id, Row.Region);
+        EncounterLearning->PruneEncounters(LiveRegions);
+    }
     TArray<FEcoNoiseEvent> RecentNoises;
     if(auto* Noise=World->GetSubsystem<UEcoNoiseSubsystem>())Noise->GatherRecent(RecentNoises);
     for(int32 c=0;c<NumCtx;++c) {
@@ -1558,8 +1873,15 @@ void UEcoPolicyV3IntegratedStepProcessor::ExecuteSteps(FMassEntityManager& Entit
 		if (!NewRows.IsEmpty())
 		{
 			BuildViews(c);
+			FDeerDecisionRows DecisionRows{DecisionTree, StableViewIds, DecisionEpoch, Ctx.RegionId};
+			const auto Selector = DecisionRows.Selector();
 			EcoWorldV3::ObserveAndDecideRows(Ctx.Sim, Views.GetData(), Views.Num(), ThreatPtrs.GetData(), ThreatPtrs.Num(),
-											 NewRows.GetData(), NewRows.Num(), Sub->ActiveNet());
+											 NewRows.GetData(), NewRows.Num(), Sub->ActiveNet(), &Selector);
+			if (DecisionTree && DecisionTree->HasFatalError())
+			{
+				Sub->StopDeerDecisionTrial();
+				return;
+			}
 			for (const int32 r : NewRows)
 			{
 				const FEcoV3DeerRec& D = Deer[List[r]];
@@ -1602,6 +1924,8 @@ void UEcoPolicyV3IntegratedStepProcessor::ExecuteSteps(FMassEntityManager& Entit
 		}
 		// 전역 스텝 경계마다: 예정 바꾸기(eco.V3Brain.SwapAtSeconds)가 한 프레임 안의 정확한 스텝에서 걸리게. 이 스텝의 모든 지역이 같은 두뇌다
 		Sub->SyncBrain(/*bPollWatch*/ false);
+        if (EncounterLearning)
+            EncounterLearning->Boundary(CombatOwner, DecisionEpoch, Sub->GetEnvRevision(), Sub->GetActiveBrain().Id);
 		// 환경 스냅숏 (10-18 적응 고리, EcoV3Snapshot.cpp): 예정 시각이면 이 스텝 앞 상태를 한 번 쓴다 (읽기만 — 세계를 바꾸지 않는다)
 		Sub->MaybeScheduledSnapshot();
 		// 자동·주기 스냅숏 (10-21): 환경 판이 가라앉은 뒤 판마다 한 번, eco.IntegratedV3.SnapshotEvery 주기 (읽기만)
@@ -1658,6 +1982,10 @@ void UEcoPolicyV3IntegratedStepProcessor::ExecuteSteps(FMassEntityManager& Entit
 			}
 			Adapter.HerbInts = &HerbInts;
 			Adapter.WolfInts = &WolfInts;
+            if (CombatOwner && CombatOwner->GetCoatPalette() && !WolfInts.IsEmpty())
+                for (const auto* Link : HerbInts)
+                    Adapter.InitialCoatSight.Add(CombatOwner->CoatDetectionRange(TEXT("Herbivore"), Ctx.RegionId,
+                        Link->Individual.Genome.Coat));
             Adapter.Deer=&Deer;Adapter.Rows=&DeerByContext[c];
             if(Ctx.Sim.Config.bEcosystemLife)for(int32 Row=0;Row<Deer.Num();++Row){
                 Adapter.FamilyRows.Add(Deer[Row].Id,Row);
@@ -1668,11 +1996,42 @@ void UEcoPolicyV3IntegratedStepProcessor::ExecuteSteps(FMassEntityManager& Entit
             }
             Adapter.Shelters=World->GetSubsystem<UEcoShelterSubsystem>();Adapter.Now=Now;Adapter.AuthorityNow=AuthoritySeconds;
             Adapter.Journeys=World->GetSubsystem<UEcoHerdMigrationSubsystem>();
+            if (CombatOwner && Ctx.Sim.Config.bEcosystemLife && CombatOwner->UsesDeerPlayerExperience())
+            {
+                const auto* Ecology = World->GetSubsystem<UEcologySimulationSubsystem>();
+                const auto* Clock = World->GetSubsystem<UEcoWorldClockSubsystem>();
+                if (Ecology && Clock)
+                {
+                    Adapter.DeerExperienceSettings = &CombatOwner->DeerPlayerExperience;
+                    Adapter.DeerExperienceTime = AuthoritySeconds >= 0. ? AuthoritySeconds : Clock->GetServerTime().ServerTimeSeconds;
+                    const auto Experience = Ecology->GetDeerPlayerExperience(Ctx.RegionId, Adapter.DeerExperienceTime);
+                    Adapter.RegionalPlayerAttitude = Experience.Attitude();
+                    if (EncounterLearning && EncounterLearning->IsActive())
+                    {
+                        Adapter.EncounterLearning = EncounterLearning;
+                        Adapter.RegionalPlayerDamage = Experience.Damage;
+                        Adapter.RegionalPlayerFeeding = Experience.Feeding;
+                    }
+                }
+            }
 			EcoWorldV3::FStepHooks Hooks;
 			Hooks.User = &Adapter;
+			FDeerDecisionRows DecisionRows{DecisionTree, StableViewIds, DecisionEpoch, Ctx.RegionId};
+			Hooks.HerbDecision = DecisionRows.Selector();
+            if (Adapter.DeerExperienceSettings && CombatOwner->HasPendingDeerFeeds())
+            {
+                Hooks.HerbFeedOffer = &IntegratedFeedOffer;
+                Hooks.HerbFeedResolved = &IntegratedFeedResolved;
+            }
 			// 사슴 Social 행동 연결 (조연우 님 22eb1b6). eco.IntegratedV3.SocialControl 1 일 때만 건다 — 기본 0 (사람 결정 10-17 (8))
 			Hooks.HerbControl = &IntegratedControlHook;
             Adapter.HerbIds=&StableViewIds;Adapter.WolfKeys=&WolfIds;
+            if (CombatOwner && CombatOwner->UsesNativeWolfProvisioning())
+            {
+                Adapter.WolfThreats = &ThreatPtrs;
+                for (const auto* Wolf : ThreatPtrs)
+                    Adapter.WolfPositions.Add({Wolf->State.PosX, Wolf->State.PosY});
+            }
             Hooks.ThreatInput=&EvidenceThreatHook;
             Hooks.HerbTravel = &Traveling;
             Hooks.HerbMove = Sub->UsesTerrain() && !Adapter.bStaticMeshContact ? &HerbMoveHook : nullptr;
@@ -1965,6 +2324,11 @@ void UEcoPolicyV3IntegratedStepProcessor::ExecuteSteps(FMassEntityManager& Entit
             }
 		}
 		Sub->FinishGlobalStep();
+		if (DecisionTree && DecisionTree->HasFatalError())
+		{
+			Sub->StopDeerDecisionTrial();
+			break;
+		}
 	}
 	if (Steps > 0)
 	{

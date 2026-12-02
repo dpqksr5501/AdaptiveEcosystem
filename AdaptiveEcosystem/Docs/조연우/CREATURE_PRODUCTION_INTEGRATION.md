@@ -2,7 +2,9 @@
 
 작성: 2026-10-08. 기준: 자산 이주 commit `47faebc` 이후 현재 작업 트리. 아래는 별도 opt-in 통합 레벨의 구현·검증 기록이며 기존 JYU/M3 맵 전체의 전환 완료를 뜻하지 않는다.
 
-## 바로 실행
+## 초기 평면 맵 실행 기록
+
+아래 절차는 제거 전 `L_EcoCreatureIntegration`의 배치와 관측 기록이다. 현재 에디터에서 팀 실맵을 확인할 때는 `/Game/Map/LV_Ecosystem_IntegrationTest`를 사용한다. [이전 레벨 정리 기록](../Team/ECOSYSTEM_BRANCH_INTEGRATION_20261201.md#이전-테스트-레벨-정리)
 
 늑대 Sight/Hearing/Memory, 접촉 Notify 40개, 실제 Grass/Dry 지형 및 최신 검증은 [감각·Notify 고도화](CREATURE_SENSORY_AND_NOTIFY_REFINEMENT.md)를 참고한다.
 
@@ -41,7 +43,7 @@
 - 그림 확인: PIE 콘솔 `eco.Creature.DrawFacing 1` → 초록 화살표는 실제 Velocity, 하늘색 화살표는 보정된 Mesh 전방이다. 움직일 때 두 화살표가 거의 같은 방향이어야 한다. `eco.Creature.FacingAudit 1`은 종/NetMode별 오차를 초당 기록한다. 검증용이며 기본 0이다.
 - 맵/스폰 그룹/GUID를 보존한 수정 도구: [`Tools/Editor/configure_creature_locomotion.py`](../../Tools/Editor/configure_creature_locomotion.py). 에디터 Python 콘솔에서 실행하면 두 동물 BP 기본값과 새 Turning BS만 저장한다. 전체 생성 도구는 새 구성도 적용한다. 원본 anatomy/root pose를 읽는 진단은 [`audit_creature_facing.py`](../../Tools/Editor/audit_creature_facing.py)다.
 
-재생성 도구: [`Tools/Editor/create_creature_integration.py`](../../Tools/Editor/create_creature_integration.py). Editor Python API로 새 디렉터리만 생성/갱신한다. 기존 맵·원본 동물 자산은 수정하지 않는다. 실행하면 이 통합 맵의 그룹/회전/참조는 명시된 기본값으로 다시 저장되므로 사용자 편집을 보존할 때에는 무조건 재실행하지 않는다. Config가 이미 있으면 다시 구성하거나 GUID를 바꾸지 않는다.
+재사용 에셋 작성은 [`Tools/Editor/create_creature_integration.py`](../../Tools/Editor/create_creature_integration.py)를 사용한다. 현재 도구는 `Creatures/Integrated`의 BP·Blend Space·EntityConfig를 작성하며 초기 평면 맵을 생성하거나 열지 않는다. 기존 EntityConfig가 있으면 다시 구성하거나 GUID를 바꾸지 않는다.
 
 ## 실행 경로와 책임
 

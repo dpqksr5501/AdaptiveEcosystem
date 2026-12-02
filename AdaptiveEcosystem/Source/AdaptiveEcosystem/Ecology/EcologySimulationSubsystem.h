@@ -60,6 +60,12 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Ecology|Simulation")
 	bool GetRegionState(FName RegionId, FRegionEcologyState& OutState) const;
 
+	/** Record outcomes at the authority game time. Read one immutable attitude per Native region step. */
+	void RecordDeerPlayerExperience(FName RegionId, double GameTime, bool bFeeding, double Fraction,
+		const FEcoDeerPlayerExperienceSettings& Settings);
+	double GetDeerPlayerAttitude(FName RegionId, double GameTime) const;
+	FEcoDeerPlayerExperience GetDeerPlayerExperience(FName RegionId, double GameTime) const;
+
 	/** Issues the next non-zero persistent logical ID in this authoritative world. */
 	UFUNCTION(BlueprintCallable, Category = "Ecology|Simulation|Identity")
 	int64 AllocateStableAgentId();
@@ -108,6 +114,8 @@ public:
     bool RequestNaturalBirth(FName RegionId,const FEcoServerTimeSnapshot& Time,FEcoSpawnRequest& Out,bool bPredator=false,FIntPoint ExcludedFauna=FIntPoint::ZeroValue,double PlantReservePerConsumer=1.);
     /** Fauna evaluates species prey availability before requesting; plant reserve is in spatial food units. */
     bool RequestFaunaBirth(FName RegionId, const FEcoServerTimeSnapshot& Time, FEcoSpawnRequest& Out, double RequiredPlantReserve);
+    bool RequestFaunaRecovery(FName RegionId, const FEcoServerTimeSnapshot& Time, FEcoSpawnRequest& Out,
+        double RequiredPlantReserve);
     bool RequestRecoverySpawn(FName RegionId,const FEcoServerTimeSnapshot& Time,FEcoSpawnRequest& Out,bool bPredator,FIntPoint ExcludedFauna=FIntPoint::ZeroValue);
 
 	bool StartResourceSimulation(int32 Epoch, const FEcoFoodEventSettings& Day, const FEcoFoodEventSettings& Night, bool bLogChanges);
@@ -154,6 +162,7 @@ private:
 	/** Map of authoritative regional states keyed by RegionId */
 	UPROPERTY(Transient)
 	TMap<FName, FRegionEcologyState> RegionalStates;
+	uint64 DeerExperienceSequence = 0;
 
 	/** Monotonic world-local allocator; zero is permanently reserved as invalid. */
 	FEcoAgentId NextStableAgentId = 1;
@@ -172,6 +181,8 @@ private:
 	int64 LastMigrationReceiptStep = 0;
 	TSet<int64> MigrationReceipts;
 	bool ReserveSpawn(FName RegionId, FEcoSpawnRequest& Request,bool bSpatialBudget=false,bool bAllowsZeroPlantFood=false);
+    bool RequestFaunaSpawn(FName RegionId, const FEcoServerTimeSnapshot& Time, FEcoSpawnRequest& Out,
+        double RequiredPlantReserve, EEcoSpawnOrigin Origin, int32 Count);
     bool RequestLifeSpawn(FName RegionId,const FEcoServerTimeSnapshot& Time,FEcoSpawnRequest& Out,bool bPredator,EEcoSpawnOrigin Origin,int32 Count,FIntPoint ExcludedFauna,double PlantReservePerConsumer=1.);
 	struct FResourceLedger
 	{

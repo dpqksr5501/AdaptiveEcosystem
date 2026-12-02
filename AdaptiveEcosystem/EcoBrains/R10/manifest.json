@@ -1,0 +1,103 @@
+{
+ "io_hash": "0xaadfc469c517fc96",
+ "species": [
+  "ariake_catfish",
+  "bighorn",
+  "boar",
+  "buffalo",
+  "common_carp",
+  "crow",
+  "deer",
+  "fox",
+  "golden_eagle",
+  "horse",
+  "jackrabbit",
+  "leopard",
+  "mink",
+  "rat",
+  "small_fish",
+  "wolf"
+ ],
+ "brains": {
+  "ariake_catfish": {
+   "src": "ckpt\\r10\\cont1\\ariake_catfish_32000000.npz",
+   "decisions": 32000000,
+   "card_sha_match": true
+  },
+  "bighorn": {
+   "src": "ckpt\\r10\\cont1\\bighorn_44000000.npz",
+   "decisions": 44000000,
+   "card_sha_match": true
+  },
+  "boar": {
+   "src": "ckpt\\r10\\cont1\\boar_43000000.npz",
+   "decisions": 43000000,
+   "card_sha_match": true
+  },
+  "buffalo": {
+   "src": "ckpt\\r10\\cont1\\buffalo_44000000.npz",
+   "decisions": 44000000,
+   "card_sha_match": true
+  },
+  "common_carp": {
+   "src": "ckpt\\r10\\cont1\\common_carp_31000000.npz",
+   "decisions": 31000000,
+   "card_sha_match": true
+  },
+  "crow": {
+   "src": "ckpt\\r10\\cont1\\crow_37000000.npz",
+   "decisions": 37000000,
+   "card_sha_match": true
+  },
+  "deer": {
+   "src": "ckpt\\r10\\cont1\\deer_43000000.npz",
+   "decisions": 43000000,
+   "card_sha_match": true
+  },
+  "fox": {
+   "src": "ckpt\\r10\\cont1\\fox_42000000.npz",
+   "decisions": 42000000,
+   "card_sha_match": true
+  },
+  "golden_eagle": {
+   "src": "ckpt\\r10\\cont1\\golden_eagle_36000000.npz",
+   "decisions": 36000000,
+   "card_sha_match": true
+  },
+  "horse": {
+   "src": "ckpt\\r10\\cont1\\horse_44000000.npz",
+   "decisions": 44000000,
+   "card_sha_match": true
+  },
+  "jackrabbit": {
+   "src": "ckpt\\r10\\cont1\\jackrabbit_44000000.npz",
+   "decisions": 44000000,
+   "card_sha_match": true
+  },
+  "leopard": {
+   "src": "ckpt\\r10\\cont1\\leopard_40000000.npz",
+   "decisions": 40000000,
+   "card_sha_match": true
+  },
+  "mink": {
+   "src": "ckpt\\r10\\cont1\\mink_32000000.npz",
+   "decisions": 32000000,
+   "card_sha_match": true
+  },
+  "rat": {
+   "src": "ckpt\\r10\\cont1\\rat_44000000.npz",
+   "decisions": 44000000,
+   "card_sha_match": true
+  },
+  "small_fish": {
+   "src": "ckpt\\r10\\cont1\\small_fish_32000000.npz",
+   "decisions": 32000000,
+   "card_sha_match": true
+  },
+  "wolf": {
+   "src": "ckpt\\r10\\cont1\\wolf_40000000.npz",
+   "decisions": 40000000,
+   "card_sha_match": true
+  }
+ }
+}

@@ -159,7 +159,7 @@ Rate=2, Dry=0.5, Wet=1.5이면 Rainfall=0에서 1 Food/s, 1에서 3 Food/s다. �
 & '.\AdaptiveEcosystem\Tools\Integration\build_integration_milestone.ps1' -Milestone Final
 ```
 
-3. `AdaptiveEcosystem/AdaptiveEcosystem.uproject`를 열고 먼저 `/Game/Creatures/Integrated/L_EcoCreatureIntegration` 평면 맵을 사용한다. 다음으로 `/Game/Map/LV_Ecosystem_IntegrationTest` 실맵으로 확장한다.
+3. 당시에는 `/Game/Creatures/Integrated/L_EcoCreatureIntegration` 평면 맵에서 시작해 `/Game/Map/LV_Ecosystem_IntegrationTest` 실맵으로 확장했다. 지금 실행할 때는 실맵부터 확인한다. [이전 레벨 정리 기록](../Team/ECOSYSTEM_BRANCH_INTEGRATION_20261201.md#이전-테스트-레벨-정리)
 4. 원본 변경 대신 Editor에서 레벨을 복제한다. World Partition 맵은 `.umap`만 파일 복사하지 않는다. 새 `/Game/JWJ/Integration_JwJ`도 실제 배치를 검사한 뒤 사용한다.
 5. GameMode=`EcoCreatureIntegrationGameMode`, coordinator=`EcoCreatureIntegrationSpawner` 정확히 하나. 같은 월드에 M3 Box Bootstrap/일반 MassSpawner를 중첩하지 않는다.
 6. 기존 PPO 기준선 Config는 `/Game/Creatures/Integrated/DA_EcoDeer`, `DA_EcoWolf`, 표현은 `BP_EcoDeer`, `BP_EcoWolf`, 발소리는 `DA_EcoFootsteps`다. 이름에 DA가 있어도 여기서는 기존 EntityConfig 참조를 따른다.

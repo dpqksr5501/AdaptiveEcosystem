@@ -113,7 +113,7 @@ Social/감각 Processor나 BP에 별도의 논리 Transform/Velocity writer를 �
 | BP / BS | `/Game/Creatures/Integrated/BP_EcoDeer`, `BP_EcoWolf`; `BS_EcoDeer_Turning`, `BS_EcoWolf_Turning` |
 | 접촉 클립 | `/Game/Creatures/Integrated/FootContacts`; [체크인 접촉 manifest](../../Tools/Editor/Data/creature_foot_contacts.json) |
 | 발소리 설정 | `/Game/Audio/Footsteps/Settings/DA_EcoFootsteps`, `SA_EcoFootsteps`, `SC_EcoFootsteps`; 표면은 `/Game/Audio/Footsteps/Surfaces` |
-| 이전 평면 시연 | `/Game/Creatures/Integrated/L_EcoCreatureIntegration`은 초기 시연용; 실제 팀 레벨과 구분 |
+| 이전 평면 시연 | `/Game/Creatures/Integrated/L_EcoCreatureIntegration`의 초기 실행은 [정리 기록](../Team/ECOSYSTEM_BRANCH_INTEGRATION_20261201.md#이전-테스트-레벨-정리)의 삭제 전 이력에서 확인한다. |
 
 주요 콘솔 명령:
 

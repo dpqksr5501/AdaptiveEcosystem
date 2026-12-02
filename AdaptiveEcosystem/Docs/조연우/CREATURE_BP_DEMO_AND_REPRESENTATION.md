@@ -3,6 +3,8 @@
 > 2026-10-05 · UE 5.8 · 테스트 표현/연결 작업
 > 실제 동물 모델이 없어 임시 표현으로 먼저 구현한다는 사용자 선택을 반영했다.
 
+아래 시연 절차는 삭제 전 `L_EcoCreatureDemo`의 기록이다. 현재 표현 회귀는 기존 BP를 사용한다. [이전 레벨 정리 기록](../Team/ECOSYSTEM_BRANCH_INTEGRATION_20261201.md#이전-테스트-레벨-정리)
+
 ## 1. 구현 범위
 
 공통 `AEcoCreatureRepresentationActor`와 늑대/초식동물 자식 클래스는 **Mass 상태를 받아 표시하는 Actor**다.
@@ -102,7 +104,7 @@ Source: [표현 Actor](../../Source/AdaptiveEcosystem/Creature/Representation/Ec
 [create_creature_demo.py](../../Tools/Editor/create_creature_demo.py)는 **Editor 전용** 도구다.
 게임 Python 추론/런타임 서비스가 아니다. PythonScriptPlugin/EditorScriptingUtilities는 해당 에디터 실행의
 `-EnablePlugins`로만 켜며 `.uproject`의 런타임 플러그인 설정은 바꾸지 않는다.
-기존 에셋/맵은 재사용하고 기존 기본값/맵 내용을 덮어쓰지 않는다.
+현재 도구는 BP만 생성하며 저장된 BP의 기본값을 재사용한다.
 생성 결과는 로컬 `Saved/CreatureDemoAssets.json`에 기록한다.
 원래 JYU 맵과 기존 GameDefaultMap/EditorStartupMap은 수정하지 않는다.
 

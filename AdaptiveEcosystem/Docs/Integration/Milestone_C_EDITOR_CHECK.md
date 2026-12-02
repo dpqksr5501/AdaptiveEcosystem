@@ -1,5 +1,7 @@
 # C — V1 정책·시간 보정 수동 확인
 
+이 절차는 초기 평면 맵의 기록이다. 같은 배치를 재현하려면 [이전 레벨 정리 기록](../Team/ECOSYSTEM_BRANCH_INTEGRATION_20261201.md#이전-테스트-레벨-정리)의 삭제 전 커밋을 사용한다.
+
 자동화 테스트 생략. [진행 기록](M4_IMPLEMENTATION_PROGRESS.md).
 
 1. `L_EcoCreatureIntegration` Standalone, Enable Waves=false, Simulation LOD=false, `eco.Policy.Parallel 0`.
