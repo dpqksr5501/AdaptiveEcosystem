@@ -21,3 +21,7 @@
 *.ini text eol=crlf
 *.uproject text eol=crlf
 *.uplugin text eol=crlf
+
+# R10 brains: JSON header + binary float payload — keep exact bytes (no line-ending conversion)
+*.r10brain binary
+AdaptiveEcosystem/EcoBrains/R10/** -text
