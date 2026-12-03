@@ -91,6 +91,17 @@ namespace EcoR10DemoImpl
 		int32 Cap = 1;
 	};
 
+	struct FEcoR10SpeciesOverride
+	{
+		TOptional<double> DrainScale;
+		TOptional<double> RunCostScale;
+		TOptional<double> ReachM;
+		TOptional<double> KillMassRatio;
+		TOptional<double> SwimMps;
+		TOptional<double> DietForageFallback;
+		TOptional<double> ReserveDays;
+	};
+
 	struct FEcoR10DoubleRuleSpec
 	{
 		const TCHAR* JsonKey;
@@ -108,6 +119,7 @@ namespace EcoR10DemoImpl
 		{TEXT("approach_min_mps"), &EcoR10::FRules::ApproachMinMps, 0.05, 1.00},
 		{TEXT("bite_damage_k"), &EcoR10::FRules::BiteDamageK, 0.20, 1.50},
 		{TEXT("bite_cone_cos"), &EcoR10::FRules::BiteConeCos, 0.00, 0.95},
+		{TEXT("dive_contact_k"), &EcoR10::FRules::DiveContactK, 0.50, 12.00},
 		{TEXT("reserve_refill"), &EcoR10::FRules::ReserveRefill, 0.05, 0.80},
 		{TEXT("reserve_draw_below"), &EcoR10::FRules::ReserveDrawBelow, 0.05, 0.80},
 	};
@@ -118,7 +130,9 @@ namespace EcoR10DemoImpl
 		FString ResolvedPath;
 		int32 DefaultStart = -1;
 		int32 DefaultCap = -1;
+		bool bBalancedSex = false;
 		TMap<FString, FEcoR10RosterOverride> Roster;
+		TMap<FString, FEcoR10SpeciesOverride> SpeciesOverrides;
 		TMap<FString, double> RuleValues;
 		int32 CarcassSlotsOverride = -1;
 		int32 AppliedRuleCount = 0;
@@ -163,15 +177,21 @@ namespace EcoR10DemoImpl
 			return false;
 		}
 		double SchemaVersion = 0.0;
-		if (!Root->TryGetNumberField(TEXT("schema_version"), SchemaVersion) || FMath::RoundToInt(SchemaVersion) != 1)
+		const int32 ParsedSchema = Root->TryGetNumberField(TEXT("schema_version"), SchemaVersion) ? FMath::RoundToInt(SchemaVersion) : 0;
+		if (ParsedSchema != 1 && ParsedSchema != 2)
 		{
-			OutError = FString::Printf(TEXT("EcoProfile schema_version != 1: %s"), *Out.ResolvedPath);
+			OutError = FString::Printf(TEXT("EcoProfile schema_version 미지원(%d): %s"), ParsedSchema, *Out.ResolvedPath);
 			return false;
 		}
 		Root->TryGetStringField(TEXT("profile_name"), Out.ProfileName);
 		if (Out.ProfileName.IsEmpty())
 		{
 			Out.ProfileName = FPaths::GetBaseFilename(Out.ResolvedPath);
+		}
+		bool bBalSex = false;
+		if (Root->TryGetBoolField(TEXT("balanced_sex"), bBalSex))
+		{
+			Out.bBalancedSex = bBalSex;
 		}
 		double NumVal = 0.0;
 		if (Root->TryGetNumberField(TEXT("default_start"), NumVal))
@@ -223,7 +243,49 @@ namespace EcoR10DemoImpl
 				Out.CarcassSlotsOverride = FMath::Clamp(FMath::RoundToInt(SlotsVal), 8, 128);
 			}
 		}
+		const TSharedPtr<FJsonObject>* SpeciesObj = nullptr;
+		if (Root->TryGetObjectField(TEXT("species_overrides"), SpeciesObj) && SpeciesObj && SpeciesObj->IsValid())
+		{
+			for (const auto& Pair : (*SpeciesObj)->Values)
+			{
+				const FString SpeciesKey(Pair.Key);
+				const TSharedPtr<FJsonObject>* OvObj = nullptr;
+				if (!Pair.Value.IsValid() || !Pair.Value->TryGetObject(OvObj) || !OvObj || !OvObj->IsValid())
+				{
+					OutError = FString::Printf(TEXT("EcoProfile species_overrides.%s 형식이 잘못됨"), *SpeciesKey);
+					return false;
+				}
+				FEcoR10SpeciesOverride Ov;
+				auto ReadClamped = [&](const TCHAR* Key, double MinV, double MaxV, TOptional<double>& Dest)
+				{
+					double V = 0.0;
+					if ((*OvObj)->TryGetNumberField(Key, V) && FMath::IsFinite(V))
+					{
+						Dest = FMath::Clamp(V, MinV, MaxV);
+					}
+				};
+				ReadClamped(TEXT("drain_scale"), 0.10, 3.00, Ov.DrainScale);
+				ReadClamped(TEXT("run_cost_scale"), 0.20, 2.00, Ov.RunCostScale);
+				ReadClamped(TEXT("reach_m"), 0.20, 4.00, Ov.ReachM);
+				ReadClamped(TEXT("kill_mass_ratio"), 0.00, 5.00, Ov.KillMassRatio);
+				ReadClamped(TEXT("swim_mps"), 0.00, 5.00, Ov.SwimMps);
+				ReadClamped(TEXT("diet_forage_fallback"), 0.00, 1.00, Ov.DietForageFallback);
+				ReadClamped(TEXT("reserve_days"), 1.00, 30.00, Ov.ReserveDays);
+				Out.SpeciesOverrides.Add(SpeciesKey, Ov);
+			}
+		}
 		return true;
+	}
+
+	static void ApplySpeciesOverride(const FEcoR10SpeciesOverride& Ov, EcoR10::FSpecies& Sp)
+	{
+		if (Ov.DrainScale.IsSet()) { Sp.DrainPerStep *= *Ov.DrainScale; }
+		if (Ov.RunCostScale.IsSet()) { Sp.RunCost = FMath::Max(0.20, Sp.RunCost * (*Ov.RunCostScale)); }
+		if (Ov.ReachM.IsSet()) { Sp.ReachM = *Ov.ReachM; }
+		if (Ov.KillMassRatio.IsSet()) { Sp.KillMassRatio = *Ov.KillMassRatio; }
+		if (Ov.SwimMps.IsSet()) { Sp.SwimMps = *Ov.SwimMps; Sp.SwimFastMps = *Ov.SwimMps; }
+		if (Ov.DietForageFallback.IsSet()) { Sp.Diet[4] = FMath::Max(Sp.Diet[4], *Ov.DietForageFallback); }
+		if (Ov.ReserveDays.IsSet()) { Sp.ReserveDays = *Ov.ReserveDays; }
 	}
 
 	static void ApplyEcoProfileRules(FEcoR10EcoProfile& Profile, EcoR10::FRules& Rules)
@@ -1519,9 +1581,16 @@ bool UEcoR10DemoSubsystem::ScanAndBuild(FString& OutError, bool bLastTry)
 	int32 TotalStart = 0;
 	for (int32 k = 0; k < static_cast<int32>(S.Species.size()); ++k)
 	{
-		const EcoR10::FSpecies& Sp = S.Species[static_cast<size_t>(k)];
-		S.IsHunter[static_cast<size_t>(k)] = (Sp.Diet[EcoR10::kDietMeat] > 0.0 && Sp.KillMassRatio > 0.0) ? 1 : 0;
+		EcoR10::FSpecies& Sp = Cfg.Species[static_cast<size_t>(k)];
 		const FString SpId = UTF8_TO_TCHAR(Sp.Id.c_str());
+		if (bHasEcoProfile)
+		{
+			if (const EcoR10DemoImpl::FEcoR10SpeciesOverride* SpOv = EcoProfile.SpeciesOverrides.Find(SpId))
+			{
+				EcoR10DemoImpl::ApplySpeciesOverride(*SpOv, Sp);
+			}
+		}
+		S.IsHunter[static_cast<size_t>(k)] = (Sp.Diet[EcoR10::kDietMeat] > 0.0 && Sp.KillMassRatio > 0.0) ? 1 : 0;
 		int32 SpStart = S.Start;
 		int32 SpCap = S.Cap;
 		if (bHasEcoProfile)
@@ -1544,13 +1613,28 @@ bool UEcoR10DemoSubsystem::ScanAndBuild(FString& OutError, bool bLastTry)
 	}
 	if (bHasEcoProfile)
 	{
-		UE_LOG(LogEcoR10Demo, Log, TEXT("[EcoR10Demo] EcoProfile=%s Resolved=%s TotalStart=%d SpeciesOverrides=%d RulesOverrides=%d"),
-			*EcoProfile.ProfileName, *EcoProfile.ResolvedPath, TotalStart, EcoProfile.Roster.Num(), EcoProfile.AppliedRuleCount);
+		UE_LOG(LogEcoR10Demo, Log, TEXT("[EcoR10Demo] EcoProfile=%s Resolved=%s TotalStart=%d RosterOverrides=%d SpeciesParamOverrides=%d RulesOverrides=%d BalancedSex=%d"),
+			*EcoProfile.ProfileName, *EcoProfile.ResolvedPath, TotalStart, EcoProfile.Roster.Num(),
+			EcoProfile.SpeciesOverrides.Num(), EcoProfile.AppliedRuleCount, EcoProfile.bBalancedSex ? 1 : 0);
 	}
 	if (!S.World.Init(Cfg, &Err))
 	{
 		OutError = FString::Printf(TEXT("R10 세계 시작 실패: %s"), UTF8_TO_TCHAR(Err.c_str()));
 		return false;
+	}
+	if (bHasEcoProfile && EcoProfile.bBalancedSex)
+	{
+		std::vector<int32> SeenCount(S.Species.size(), 0);
+		for (int32 SlotIdx = 0; SlotIdx < S.World.NumSlots(); ++SlotIdx)
+		{
+			const size_t Idx = static_cast<size_t>(SlotIdx);
+			if (!S.World.Alive[Idx]) { continue; }
+			const int32 SpIdx = S.World.Sp[Idx];
+			if (SpIdx >= 0 && SpIdx < static_cast<int32>(SeenCount.size()))
+			{
+				S.World.Sex[Idx] = static_cast<uint8_t>((SeenCount[static_cast<size_t>(SpIdx)]++) & 1);
+			}
+		}
 	}
 	// 환경 바뀜의 바탕 (평소 상한 · 처음 먹이 층 · 날씨)
 	S.World.CapOf = S.BaseCapOf;

@@ -48,7 +48,7 @@
 | --- | --- | --- | --- |
 | **§3 환경과 식생** (비·건조·섭식·외형·장소 선택) | **달성** | 4개 Native 식생 필드(`Snowfield`, `Grassland`, `Riverbank`, `Highland`)와 24개 패치에서 건조/강우/섭식 장부 일치, 클라이언트 4지역 전달(`VEGETATION_NETWORK_FINISHED`), 전용 서버 시각 날씨 BP(`BP_SHC_*`, `BP_SnowRegion`) 정리로 경고 0건, 확장 섬 페이싱(`DaySeconds=300`, `NightSeconds=180`, `RainCycleSeconds=540`) 검증 완료 | 없음 (`BP_SHC_*` 블루프린트 에셋 자체는 팀 에셋 보호를 위해 수정하지 않고 전용 서버 스포너에서 런타임 정리) |
 | **§4 기억과 공동 행동** (무해 방문 vs 사냥, 무리·은신처·이주) | **달성** | 동일 시드 240초 대조에서 무해 방문 시 `familiarity=0.9993`·`curiosity=0.9511`(`fear=0`), 반복 사냥 시 `fear=0.0904`·`hostility=0.0254` 기록 확인. `jwj_1202` 경계 학습 실험 병합 완료 | 장시간 반복 사냥 후 지역 회복 및 다중 플레이어 장기 평판 대조는 미실행 |
-| **§5 다양성·출생·세대 변화** (체형·성향·조건부 출생) | **달성 (조정 조건 포함)** | 16종 전체 두 부모 출생·골격 분포 체형·3축 기능 형질·일반 Play 다중 시드 출생(`Gen1` 5~8마리) + 확장 섬 런타임 `DA_IslandCoatPalette`(`coat_palette=true`, `coat_selection=true`) 검증 완료 | 늑대·밍크의 장기 2세대 이상 자동 유지는 R10 무보충에서도 밍크 0/2 시드 소멸로 잔존 한계 |
+| **§5 다양성·출생·세대 변화** (체형·성향·조건부 출생) | **달성 (조정 조건 포함)** | 16종 전체 두 부모 출생·골격 분포 체형·3축 기능 형질·일반 Play 다중 시드 출생(`Gen1` 5~8마리) + 확장 섬 런타임 `DA_IslandCoatPalette`(`coat_palette=true`, `coat_selection=true`) 검증 완료 | 기본 R10 무보충은 육식 4종 소멸(`12/16`종)이나 `EcoProfile v2` 적용 시 7,200초 `15~16/16`종 생존; Seed 1 `wolf` 5,400초 소멸 및 `mink` 포획(`물기 0`)은 향후 RL 재학습 과제 |
 | **§6 시스템 통합** (단일 권위·R10·StateTree 분리) | **부분 달성 (경계 분리 유지)** | 일반 Play(R7e 사슴+Native 늑대+규칙 14종, M4·유전·저장·멀티)와 R10 16종 학습 두뇌(+가뭄 두뇌 자동 교체)가 동일 확장 섬에서 각각 완결 동작 | R10(206관측/24행동)은 의도적으로 일반 Play 권위 M4·저장·네트워크와 분리된 단독 시연 모드(고정 표현값) |
 | **§8 멀티플레이·저장/복원·비교·결과물** | **달성 (패키징 제외)** | 확장 섬 기준 Dedicated + 2 Client + 늦은 재접속, 체크포인트 저장/복원/거절, 동일 시드 3쌍 비교, 자동화 432건 모두 완료 | 배포용 쿠킹/패키징은 계획상 기본 제외(발표 시 에디터/독립 실행 사용 시 선택 검증) |
 
@@ -57,7 +57,7 @@
 ## 4. Open Issues (#20 ~ #25) 현황
 
 - **#20 (팀 섬 지형·보금자리 이식)**: `/Game/Map/LV_IslandExpansion_WP`에서 7개 지역, 24개 패치, 16종 120마리 정상 스폰·권위 실행 확인.
-- **#21 (밍크 입수·상륙, 어류 부화)**: 일반 Play 240초 시드 2건에서 밍크 3마리·담수어 3종 생존 및 잉어 자연 출생(`6→7~8마리`) 확인. R10 무보충 7,200초 검증 + opt-in 생태 피라미드 프로필(`-EcoR10EcoProfile=ecological_pyramid.json` / `ecological_longterm.json`) 도입으로 총 수용량(`84→139~156`마리) 및 밍크 조기 피식(`3→0`건) 개선을 검증했으나, `mink`·`golden_eagle`·`wolf`·`leopard` 장기 공존은 RL 두뇌·`species.txt`(`reach_m`/대사율) 재학습 영역으로 남음([상세 분석](R10_ECOLOGICAL_BALANCE_PROFILE_20261203.md)).
+- **#21 (밍크 입수·상륙, 어류 부화)**: 일반 Play 240초 시드 2건에서 밍크 3마리·담수어 3종 생존 및 잉어 자연 출생(`6→7~8마리`) 확인. R10 무보충 7,200초(80배속)에서는 `EcoProfile v2`(`-EcoR10EcoProfile=ecological_sustainable_v2.json`) 도입으로 Baseline `12/16`종(`84`마리) 대비 **Seed 1 `15/16`종 (`136`마리, `mink`·`golden_eagle`·`leopard`·`fox` 생존)** 및 **Seed 2 `16/16`종 전원 생존 (`137`마리, `wolf 6·사냥 57·출생 4`)**을 달성([상세 분석](R10_ECOLOGICAL_BALANCE_PROFILE_20261203.md)). 단, `mink` 포획(`물기 0`) 등 적극적 사냥 전문화는 향후 RL 재학습 과제.
 - **#22 (WP 식생 HLOD·재고 복원)**: Dedicated + 2 Client 4개 식생 필드 전달·재고·늦은 접속 신생 개체 체격 복제 **PASS**(`VegNetPolish3/Relevance.json`, `VEGETATION_NETWORK_FINISHED`). Dedicated Server에서 `BP_SHC_*` / `BP_SnowRegion` 타이머 정리·제거로 `GetPlayerCameraManager` / `NULL AttachComponent` 경고 **0건** 확인.
 - **#23 (경사 발 관통·급회전·사체 안착)**: `SoftenAbruptFacing` 기본 활성 후 `>65도/<0.13s` 급회전 **168건(8,563쌍) → 0건(8,176쌍)** 해소, 40cm/s 이상 무변위 스톨 `7/4,576`(이전 `11/4,786`).
 - **#24 (발소리·사냥·사체 복제 종단)**: 확장 섬 Dedicated + 2 Client + 늦은 재접속 사냥(`server=13 clients=0`, 늑대 #49 사망·사체 100 일치) **완전 통과** (`Saved/RifleValidation/ExpansionPolish2/SharedLedger.json`).

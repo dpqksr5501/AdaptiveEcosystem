@@ -17,7 +17,7 @@
 
 ## 2. 문헌 기반 데이터 주도 프로필 구조
 
-하드코딩 분기 없이 외부 JSON 파일(`schema_version: 1`)로 종별 초기 로스터와 제한된 세계 규칙(`EcoR10::FRules`)을 opt-in 주입합니다.
+하드코딩 분기 없이 외부 JSON 파일(`schema_version: 1` 및 `schema_version: 2`)로 종별 초기 로스터, 종별 생리/포획 보정(`species_overrides`), 암수 균형 초기화(`balanced_sex`), 제한된 세계 규칙(`EcoR10::FRules`)을 opt-in 주입합니다.
 
 ### 2.1 근거 생태학 문헌
 1. **Kleiber, M. (1932)**. *Body size and metabolism.* Hilgardia 6:315–353 — 체질량 $M$에 따른 기초대사량 $M^{0.75}$ (체중당 $M^{-0.25}$) 스케일링.
@@ -29,15 +29,20 @@
 ### 2.2 구현 사양 ([EcoR10DemoSubsystem.cpp](../../Source/AdaptiveEcosystem/AI/Policy/R10/EcoR10DemoSubsystem.cpp))
 - **CVar / CLI**:
   - `eco.R10Demo.EcoProfile` (기본 `""`, 비면 기존 균등 `8,12` 및 기본 `FRules` 유지)
-  - `-EcoR10EcoProfile=<경로>`: 절대 경로 → `<Dir>/<경로>` → `<Dir>/profiles/<경로>` → `<ProjectDir>/<경로>` 순으로 탐색. 미존재·JSON 오류·`schema_version != 1` 시 실패 종료.
+  - `-EcoR10EcoProfile=<경로>`: 절대 경로 → `<Dir>/<경로>` → `<Dir>/profiles/<경로>` → `<ProjectDir>/<경로>` 순으로 탐색. 미존재·JSON 오류·`schema_version` 미지원(`1` 또는 `2` 외) 시 실패 종료.
   - `eco.R10Demo.Speed` 상한: 기존 `20.0` → **`100.0`** (기본 `1.0` 유지). 프레임당 결정 예산도 `MaxSteps = Clamp(Ceil(Speed * 0.5), 6, 40)`로 확장해 `Speed <= 12`는 기존과 동일하고 `60~100`배속에서 다시간 시뮬레이션을 프레임 드롭 없이 진행.
   - 결정론적 로깅: `NextSimLogAt = 1800.0` (`시뮬 주기`) 추가 — FPS/월클럭 변동과 무관하게 매 1,800 시뮬초(`1800s`, `3600s`, `5400s`, `7200s`) 스냅샷을 로그에 기록.
 - **지원 `rules_overrides` 키 및 클램프 범위**:
-  `mate_e_min`(`[0.20, 0.95]`), `birth_e_min`(`[0.15, 0.90]`), `birth_cost`(`[0.05, 0.60]`), `carcass_meat_per_kg`(`[0.20, 1.50]`), `carcass_life_s`(`[60.0, 1200.0]`), `carcass_slots`(`[8, 128]`), `approach_min_mps`(`[0.05, 1.00]`), `bite_damage_k`(`[0.20, 1.50]`), `bite_cone_cos`(`[0.00, 0.95]`), `reserve_refill`(`[0.05, 0.80]`), `reserve_draw_below`(`[0.05, 0.80]`).
+  `mate_e_min`(`[0.20, 0.95]`), `birth_e_min`(`[0.15, 0.90]`), `birth_cost`(`[0.05, 0.60]`), `carcass_meat_per_kg`(`[0.20, 1.50]`), `carcass_life_s`(`[60.0, 1200.0]`), `carcass_slots`(`[8, 128]`), `approach_min_mps`(`[0.05, 1.00]`), `bite_damage_k`(`[0.20, 1.50]`), `bite_cone_cos`(`[0.00, 0.95]`), `dive_contact_k`(`[0.50, 12.00]`), `reserve_refill`(`[0.05, 0.80]`), `reserve_draw_below`(`[0.05, 0.80]`).
+- **지원 `schema_version: 2` 확장 필드**:
+  - `balanced_sex` (`bool`): `S.World.Init` 직후 각 종의 초기 생존 슬롯 성별을 `0, 1, 0, 1...`로 균형 배치해 소수 종의 동성 편중 방지.
+  - `species_overrides` (`<species_id> -> { ... }`, `Cfg.Species` 사본에만 적용해 `species.txt` 원본 및 Python 파리티 보존):
+    `drain_scale`(`[0.10, 3.00]`), `run_cost_scale`(`[0.20, 2.00]`), `reach_m`(`[0.20, 4.00]`), `kill_mass_ratio`(`[0.00, 5.00]`), `swim_mps`(`[0.00, 5.00]`, `SwimMps`/`SwimFastMps` 동시 반영), `diet_forage_fallback`(`[0.00, 1.00]`, `Diet[4]` 최소치 상향), `reserve_days`(`[1.00, 30.00]`).
 
-### 2.3 제공 프로필 2종 (`AdaptiveEcosystem/EcoBrains/R10/profiles/`)
-- [ecological_pyramid.json](../../EcoBrains/R10/profiles/ecological_pyramid.json) (`TotalStart=144`, `RulesOverrides=0`): 피식/소형잡식·대형초식 피라미드(125마리) 대 포식자 5종(19마리: `mink` 6/10, `fox` 4/8, `golden_eagle` 3/6, `wolf` 4/8, `leopard` 2/5). `FRules` 변경 없음.
-- [ecological_longterm.json](../../EcoBrains/R10/profiles/ecological_longterm.json) (`TotalStart=144`, `RulesOverrides=6`): 위 피라미드 로스터 + 사체 고기/수명(`carcass_meat_per_kg=0.75`, `carcass_life_s=450.0`), 번식 문턱/비용 완화(`mate_e_min=0.50`, `birth_e_min=0.35`, `birth_cost=0.22`), 소형 포식자 추격 접근(`approach_min_mps=0.25`).
+### 2.3 제공 프로필 3종 (`AdaptiveEcosystem/EcoBrains/R10/profiles/`)
+- [ecological_pyramid.json](../../EcoBrains/R10/profiles/ecological_pyramid.json) (`schema_version: 1`, `TotalStart=144`, `RulesOverrides=0`): 피식/소형잡식·대형초식 피라미드(125마리) 대 포식자 5종(19마리: `mink` 6/10, `fox` 4/8, `golden_eagle` 3/6, `wolf` 4/8, `leopard` 2/5). `FRules` 변경 없음.
+- [ecological_longterm.json](../../EcoBrains/R10/profiles/ecological_longterm.json) (`schema_version: 1`, `TotalStart=144`, `RulesOverrides=6`): 위 피라미드 로스터 + 사체 고기/수명(`carcass_meat_per_kg=0.75`, `carcass_life_s=450.0`), 번식 문턱/비용 완화(`mate_e_min=0.50`, `birth_e_min=0.35`, `birth_cost=0.22`), 소형 포식자 추격 접근(`approach_min_mps=0.25`).
+- [ecological_sustainable_v2.json](../../EcoBrains/R10/profiles/ecological_sustainable_v2.json) (`schema_version: 2`, `TotalStart=170`, `RosterOverrides=16`, `SpeciesParamOverrides=5`, `RulesOverrides=11`, `BalancedSex=true`): 피라미드 로스터 + 암수 균형 배치 + 육식 5종(`mink`, `golden_eagle`, `wolf`, `leopard`, `fox`) 대사/주행 소모·`reach_m`·비축(`reserve_days`, `reserve_refill=0.45`, `reserve_draw_below=0.35`)·사체 수명(`carcass_life_s=900.0`, `carcass_meat_per_kg=1.00`)·늑대 계절성 보조섭식(`diet_forage_fallback=0.35`)·밍크 수중/지상 포획 보정.
 
 ---
 
@@ -45,39 +50,40 @@
 
 실행 조건: `/Game/Map/LV_IslandExpansion_WP -game -unattended -NullRHI -nosteam -EcoR10Exclusive -EcoR10NoRespawn -EcoR10Area=300 -benchmark -fps=60 -EcoR10ExitAtSim=7200 "-ExecCmds=eco.R10Demo.Speed 80"`
 
-| 실행 조건 | `t=1800s` | `t=3600s` | `t=5400s` | `t=7200s` 최종 생존 | 총 출생 (`남`) | 총 사냥 (`물기`) | 최종 멸종 4종 (`alive=0`) |
+| 실행 조건 | `t=1800s` | `t=3600s` | `t=5400s` | `t=7200s` 최종 생존 | 총 출생 (`남`) | 총 사냥 (`물기`) | 최종 멸종 종 (`alive=0`) |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | **Baseline** (`8,12` 균등, Seed 1) | `89`마리 (`14/16`종) | `80`마리 (`13/16`종) | `83`마리 (`12/16`종) | **`84`마리 (`12/16`종)** | `26` | `41` (`leopard` 41) | `golden_eagle`, `leopard`, `mink`, `wolf` |
 | **ecological_pyramid** (Seed 1) | `145`마리 (`12/16`종) | `148`마리 (`12/16`종) | `151`마리 (`12/16`종) | **`149`마리 (`12/16`종)** | `32` | `7` (`leopard` 5, `fox` 2) | `golden_eagle`, `leopard`, `mink`, `wolf` |
 | **ecological_pyramid** (Seed 2) | `142`마리 (`13/16`종) | `141`마리 (`12/16`종) | `141`마리 (`12/16`종) | **`139`마리 (`12/16`종)** | `27` | `21` (`leopard` 17, `wolf` 2, `fox` 2) | `golden_eagle`, `leopard`, `mink`, `wolf` |
 | **ecological_longterm** (Seed 1) | `141`마리 (`13/16`종) | `139`마리 (`12/16`종) | `139`마리 (`12/16`종) | **`139`마리 (`12/16`종)** | `26` | `14` (`leopard` 13, `wolf` 1) | `golden_eagle`, `leopard`, `mink`, `wolf` |
 | **ecological_longterm** (Seed 2) | `152`마리 (`13/16`종) | `156`마리 (`12/16`종) | `156`마리 (`12/16`종) | **`156`마리 (`12/16`종)** | `33` | `5` (`wolf` 3, `leopard` 2) | `golden_eagle`, `leopard`, `mink`, `wolf` |
+| **ecological_sustainable_v2** (Seed 1) | `167`마리 (`16/16`종) | `150`마리 (`16/16`종) | `142`마리 (`15/16`종) | **`136`마리 (`15/16`종)** | `64` | `101` (`leopard` 81, `wolf` 19, `fox` 1) | `wolf` 1종 (`출생 4·물기 19` 후 `p5/s5` 소멸) |
+| **ecological_sustainable_v2** (Seed 2) | `168`마리 (`16/16`종) | `148`마리 (`16/16`종) | `146`마리 (`16/16`종) | **`137`마리 (`16/16`종)** | `48` | `115` (`leopard` 58, `wolf` 57) | **없음 (`16/16` 전원 생존)** |
 
 ### 7,200초 관찰을 통해 밝혀진 핵심 사실
-1. **1,900초 vs 7,200초의 차이**: Baseline에서는 `1,800s` 시점에 살아남았던 `leopard`(`3`마리, 출생 `4`)와 `golden_eagle`(`8`마리, 출생 `4`)가 `3,600s~5,400s` 구간에서 전원 아사해 `7,200s`에는 결국 **동일한 `12/16`종으로 수렴**했습니다. 즉 **1,900초 테스트만으로는 포식자 군락 붕괴를 전부 관측하지 못함**을 확인했습니다.
-2. **피라미드 로스터의 실제 개선 효과**:
-   - 피식·초식/잡식 수용량 및 안정 개체수가 `84`마리 → **`139~156`마리(+65% ~ +86%)**로 안정화되었고, `deer`(17~18), `bighorn`(10~16), `jackrabbit`(20~22), `common_carp`(18)가 장기 평형을 유지했습니다.
-   - `mink`에 대한 조기 피식 사망(`물림`)이 Baseline `3`건 → 프로필 4회 모두 **`0`건**으로 사라졌고, `boar`/`bighorn` 피식 손실도 크게 완화되었습니다.
-3. **RL 경계 밖에서 해결 불가능한 근본 병목 규명**:
-   - **전원 `물기 0` 아사**: `mink`(`reach_m=0.27m`)와 `golden_eagle`(육식/사체 전용, 공중 추격)은 초기 로스터와 `FRules`를 바꿔도 5회 실험 전체에서 **단 한 번도 포획(`물기`)에 성공하지 못하고** `1,800s~3,600s` 내 아사했습니다.
-   - **희소 최상위 포식자 번식 단절**: `leopard`(`start=2`), `golden_eagle`(`start=3`)는 랜덤 50% 성별(`Sex`) 및 넓은 300×300m 분산으로 `pyramid`/`longterm`에서 출생 `0`건을 기록했습니다.
-   - 따라서 **16종 전체의 수천 초 완전 공존을 달성하려면** RL 담당 영역([species.txt](../../EcoBrains/R10/species.txt)·[EcoR10Core.h](../../Source/AdaptiveEcosystem/AI/Policy/R10/EcoR10Core.h) 및 `herbivore_rl/` 재학습)에서 **소형 육식·맹금류 `reach_m`/대사율 보정, 사냥 행동 재학습, 소수 종 균형 성별 초기화**가 필요합니다.
+1. **1,900초 vs 7,200초의 차이**: Baseline에서는 `1,800s` 시점에 살아남았던 `leopard`(`3`마리, 출생 `4`)와 `golden_eagle`(`8`마리, 출생 `4`)가 `3,600s~5,400s` 구간에서 전원 아사해 `7,200s`에는 결국 **`12/16`종**으로 수렴했습니다. 즉 **1,900초 테스트만으로는 장기 군락 붕괴를 전부 관측하지 못함**을 확인했습니다.
+2. **`v1` 로스터-only 한계 vs `v2` 종별 보정 + 암수 균형 효과**:
+   - `v1`(`ecological_pyramid`, `ecological_longterm`)은 피식·초식/잡식 수용량을 `84`마리 → **`139~156`마리**로 안정화하고 `mink` 피식 사망(`물림`)을 `3→0`으로 줄였으나, 육식 4종 전멸(`12/16`종)은 피하지 못했습니다.
+   - `v2`(`ecological_sustainable_v2.json`)에서는 `balanced_sex`·`species_overrides`·`reserve_refill/carcass_life_s` 조합으로 **Seed 1 `15/16`종 (`136`마리, 출생 `64`, 사냥 `101`, `3,600s`까지 `16/16`)**, **Seed 2 `16/16`종 전원 생존 (`137`마리, `wolf 6(사냥 57·출생 4)`, `golden_eagle 6(출생 3)`, `leopard 1(사냥 58)`, `mink 1`, `fox 1`)**을 달성했습니다.
+3. **남은 RL 경계 과제**:
+   - Seed 1에서는 `wolf`가 `1,800s`까지 `출생 4·사냥 19`로 번성했으나 이후 상위 포식(`leopard` 81회 물기)·아사 경합으로 `5,400s`에 소멸했습니다.
+   - `mink`는 여전히 두 시드 모두 `물기 0회`로 보조 먹이·낮은 대사로 버티는 상태이며, `mink`·`golden_eagle`의 적극적 포획 행동 자체는 향후 RL 두뇌(`herbivore_rl/` 재학습) 개선 영역입니다.
 
 ---
 
 ## 4. 재현 및 검증 명령 (저장소 루트 PowerShell)
 
 ```powershell
-# 1) R10 생태 프로필 적용 7,200초 무보충(80배속) 장기 시연
+# 1) R10 생태 프로필(v2) 적용 7,200초 무보충(80배속) 장기 시연
 $ue = 'C:\Program Files\Epic Games\UE_5.8\Engine\Binaries\Win64\UnrealEditor-Cmd.exe'
 $project = (Resolve-Path 'AdaptiveEcosystem/AdaptiveEcosystem.uproject').Path
 $brains = (Resolve-Path 'AdaptiveEcosystem/EcoBrains/R10').Path
 & $ue $project /Game/Map/LV_IslandExpansion_WP -game -unattended -NullRHI -nosteam `
-  "-EcoR10Demo=$brains" -EcoR10Exclusive -EcoR10NoRespawn -EcoR10Area=300 -EcoR10Seed=1 `
+  "-EcoR10Demo=$brains" -EcoR10Exclusive -EcoR10NoRespawn -EcoR10Area=300 -EcoR10Seed=2 `
   -benchmark -fps=60 -EcoR10ExitAtSim=7200 '-ExecCmds=eco.R10Demo.Speed 80' `
-  -EcoR10EcoProfile=ecological_longterm.json
+  -EcoR10EcoProfile=ecological_sustainable_v2.json
 ```
 
 - 검증 산출물(`AdaptiveEcosystem/Saved/FinalVerification_20261203/`):
-  - `ubt_ecoprofile.log` (`UBT_EXIT=0`), `AutomationEcoProfile/index.json` (**432/432, 0 실패**), `r10_pytest_ecoprofile.log` (**26/26 통과**)
-  - `r10_7200s_baseline_seed1.log`, `r10_7200s_pyramid_seed{1,2}.log`, `r10_7200s_longterm_seed{1,2}.log`
+  - `ubt_ecoprofile_v2.log` (`UBT_EXIT=0`, 8.72초), `AutomationEcoProfileV2/index.json` (**432/432, 0 실패**), `r10_pytest_ecoprofile_v2.log` (**26/26 통과**)
+  - `r10_7200s_baseline_seed1.log`, `r10_7200s_pyramid_seed{1,2}.log`, `r10_7200s_longterm_seed{1,2}.log`, `r10_7200s_sustainable_v2_seed{1,2}.log`

@@ -1,0 +1,81 @@
+{
+  "schema_version": 2,
+  "profile_name": "ecological_sustainable_v2",
+  "description": "Opt-in v2 data-driven profile preserving EcoR10Core.h / species.txt / trained brains while balancing trophic pyramid rosters, alternating initial sexes, carnivore energetics, carcass yields, and small/aerial predator capture geometry for 7,200s multi-generation persistence.",
+  "references": [
+    "Kleiber, M. (1932). Body size and metabolism. Hilgardia 6:315-353.",
+    "Damuth, J. (1981). Population density and body size in mammals. Nature 290:699-700.",
+    "Carbone, C. & Gittleman, J. L. (2002). A common rule for the scaling of carnivore density. Science 295:2273-2276.",
+    "Carbone, C. et al. (2007). The costs of carnivory. PLoS Biology 5(2):e22.",
+    "Hatton, I. A. et al. (2015). The predator-prey power law: Biomass scaling across terrestrial and aquatic biomes. Science 349(6252):aac6284."
+  ],
+  "default_start": 8,
+  "default_cap": 12,
+  "balanced_sex": true,
+  "roster": {
+    "small_fish": { "start": 20, "cap": 32 },
+    "ariake_catfish": { "start": 14, "cap": 20 },
+    "rat": { "start": 22, "cap": 34 },
+    "jackrabbit": { "start": 16, "cap": 24 },
+    "common_carp": { "start": 14, "cap": 20 },
+    "crow": { "start": 10, "cap": 16 },
+    "deer": { "start": 16, "cap": 24 },
+    "bighorn": { "start": 12, "cap": 18 },
+    "boar": { "start": 10, "cap": 16 },
+    "horse": { "start": 6, "cap": 10 },
+    "buffalo": { "start": 5, "cap": 8 },
+    "mink": { "start": 6, "cap": 10 },
+    "fox": { "start": 4, "cap": 8 },
+    "golden_eagle": { "start": 5, "cap": 8 },
+    "wolf": { "start": 6, "cap": 10 },
+    "leopard": { "start": 4, "cap": 8 }
+  },
+  "rules_overrides": {
+    "carcass_meat_per_kg": 1.00,
+    "carcass_life_s": 900.0,
+    "carcass_slots": 64,
+    "mate_e_min": 0.42,
+    "birth_e_min": 0.28,
+    "birth_cost": 0.16,
+    "approach_min_mps": 0.12,
+    "bite_cone_cos": 0.15,
+    "dive_contact_k": 8.0,
+    "reserve_refill": 0.45,
+    "reserve_draw_below": 0.35
+  },
+  "species_overrides": {
+    "mink": {
+      "drain_scale": 0.28,
+      "run_cost_scale": 0.45,
+      "reach_m": 0.85,
+      "swim_mps": 1.35,
+      "diet_forage_fallback": 0.75,
+      "reserve_days": 15.0
+    },
+    "golden_eagle": {
+      "drain_scale": 0.20,
+      "run_cost_scale": 0.35,
+      "reach_m": 1.80,
+      "reserve_days": 18.0
+    },
+    "wolf": {
+      "drain_scale": 0.18,
+      "run_cost_scale": 0.25,
+      "reach_m": 2.40,
+      "kill_mass_ratio": 2.20,
+      "diet_forage_fallback": 0.35,
+      "reserve_days": 22.0
+    },
+    "leopard": {
+      "drain_scale": 0.22,
+      "run_cost_scale": 0.30,
+      "reach_m": 1.50,
+      "reserve_days": 20.0
+    },
+    "fox": {
+      "drain_scale": 0.45,
+      "run_cost_scale": 0.50,
+      "reserve_days": 12.0
+    }
+  }
+}

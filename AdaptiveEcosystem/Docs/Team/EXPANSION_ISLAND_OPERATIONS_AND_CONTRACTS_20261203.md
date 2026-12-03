@@ -72,7 +72,7 @@
 | `-EcoR10EnvAt=<초>,<환경>[;...]` | 없음 | 지정 시뮬 시각에 환경 전환 (`normal`, `drought`, `winter`, `hunters`, `deforest`, `plenty`, `peace`) |
 | `-EcoR10Adapt=<0\|1>` | `1` | `0`이면 환경 변화 시에도 두뇌를 교체하지 않음 (`Adapt=0` vs `Adapt=1` 대조용) |
 | `eco.R10Demo.Speed` | `1.0` | R10 시뮬레이션 배속 (**`0.0 ~ 100.0`**, 프레임당 최대 결정 예산 연동; 시연 `20`, 장기 시험 `80` 사용) |
-| `-EcoR10EcoProfile=<경로>` / `eco.R10Demo.EcoProfile` | `""` (끔) | opt-in 생태 밸런스 JSON 프로필(`ecological_pyramid.json`, `ecological_longterm.json` 등) 로드 |
+| `-EcoR10EcoProfile=<경로>` / `eco.R10Demo.EcoProfile` | `""` (끔) | opt-in 생태 밸런스 JSON 프로필(`ecological_pyramid.json`, `ecological_longterm.json`, `v2` `ecological_sustainable_v2.json` 등) 로드 |
 | `eco.R10Demo.Env` | `""` | Play 중 수동 환경 전환 CVar |
 
 ---
@@ -141,7 +141,7 @@
 | Unreal MCP 단위 테스트 | 미기록 | **6/6 tests OK (`0.873s`)** | `.gemini/settings.json` 포트 `8000` |
 
 ### 알려진 한계 및 범위 외
-1. **장기 R10 포식자 공존 한계 (7,200초 무보충 기준)**: 기본 균등 스폰(`8,12`)과 피라미드/장기 프로필(`-EcoR10EcoProfile=ecological_pyramid.json` / `ecological_longterm.json`) 모두 7,200초에서 `84→139~156`마리로 초식·잡식 수용량 및 `mink` 피식 손실(`3→0`)은 크게 개선되었으나, `mink`·`golden_eagle`·`wolf`·`leopard` 4종 소멸(`12/16`종 생존)이 반복되었습니다. 이는 RL 경계(`species.txt` `reach_m`/대사·두뇌 사냥 학습·소수 종 랜덤 성별) 영역에 해당합니다([7,200초 검증 기록](R10_ECOLOGICAL_BALANCE_PROFILE_20261203.md)).
+1. **장기 R10 포식자 공존 (7,200초 무보충 기준)**: 기본 균등 스폰(`8,12`)은 `12/16`종(`84`마리, 육식 4종 전멸)으로 감소했으나, `EcoProfile v2`(`-EcoR10EcoProfile=ecological_sustainable_v2.json`) 적용 시 **Seed 1 `15/16`종(`136`마리)**, **Seed 2 `16/16`종 전원 생존(`137`마리)**으로 개선되었습니다(UBT `0`·자동화 `432/432`·R10 계약 `26/26` 유지). 다만 Seed 1의 `wolf` 장기 경합 이탈(`5,400s` 소멸) 및 `mink` 포획 행동(`물기 0`) 자체의 개선은 RL 재학습 영역입니다([7,200초 검증 기록](R10_ECOLOGICAL_BALANCE_PROFILE_20261203.md)).
 2. **체크포인트 바이너리 해시(`runtime_md5`)**: [AGENTS.md](../../../AGENTS.md) §14에 명시된 바와 같이 리빌드 또는 다른 PC 환경에서는 `runtime_md5`가 달라져 이전 체크포인트 자동 로드가 거부될 수 있습니다.
 3. **패키징/쿠킹 및 다중 플레이어 장기 평판**: 패키징/쿠킹 빌드 및 여러 플레이어 간 장시간 평판 비교는 이번 검증 범위에 포함되지 않았습니다.
 4. **R10↔일반 Play 분리**: R10(`206`관측/`24`행동)은 의도적으로 일반 Play M4/체크포인트/네트워크와 분리된 시연 경로를 유지합니다.
