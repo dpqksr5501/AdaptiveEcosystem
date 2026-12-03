@@ -91,7 +91,35 @@ namespace EcoV3EnvWatchImpl
 		TEXT("세기만 바뀐 환경 판의 화면 알림 (0 = 기본 — '큰 변화만' 다시 배우기 규칙이 돌 때(자동 스냅숏 켬 ∧ eco.IntegratedV3.AutoSnapshotRule 1) 세기만 바뀐 묶음은 ")
 		TEXT("기록 줄 '[EcoV3I] 환경 바뀜 #n |' 만 남기고 화면 알림을 내지 않는다 — 10-27 조연우 맵 팀 비 주기의 잦은 세기 바뀜. 1 = 옛 동작 (늘 알림). 세계에 넣는 것은 그대로다."),
 		ECVF_Default);
+
+	static TAutoConsoleVariable<float> CVarEnvRainEpsilon(
+		TEXT("eco.IntegratedV3.EnvRainEpsilon"),
+		0.05f,
+		TEXT("team_env 연속 강수 램프 중 같은 날씨 종류에서 재적용할 최소 강수 세기 변화량 (0..1, 기본 0.05). 0 이면 모든 미세 변화를 즉시 반영한다."),
+		ECVF_Default);
 #endif
+
+	bool IsTeamWeatherChanged(int32 OldKind, double OldIntensity, int32 NewKind, double NewIntensity)
+	{
+		if (OldKind != NewKind)
+		{
+			return true;
+		}
+#if !UE_BUILD_SHIPPING
+		const double Eps = FMath::Clamp(static_cast<double>(CVarEnvRainEpsilon.GetValueOnGameThread()), 0.0, 1.0);
+#else
+		const double Eps = 0.05;
+#endif
+		if (Eps <= 0.0)
+		{
+			return NewIntensity != OldIntensity;
+		}
+		if ((NewIntensity <= 0.0 && OldIntensity > 0.0) || (NewIntensity >= 1.0 && OldIntensity < 1.0))
+		{
+			return true;
+		}
+		return FMath::Abs(NewIntensity - OldIntensity) >= Eps;
+	}
 
 	/** 세기만 바뀐 환경 판의 화면 알림을 낼까 (규칙이 돌 때만 끈다 — 끄면 지금까지와 같다). */
 	bool NoticeMinorChanges()
@@ -643,7 +671,7 @@ bool UEcoPolicyV3IntegratedSubsystem::PollEnvironment(bool bForce, bool bTreesOn
 					Ctx.EnvTeamWeather = static_cast<uint8>(Team.WeatherState);
 					Ctx.EnvTeamRainfall = Team.Rainfall;
 					TeamWeather(Team, P.WeatherKind, P.WeatherIntensity);
-					P.bWeather = P.WeatherKind != W.Config.Weather.Kind || P.WeatherIntensity != W.Config.Weather.Intensity;
+					P.bWeather = IsTeamWeatherChanged(W.Config.Weather.Kind, W.Config.Weather.Intensity, P.WeatherKind, P.WeatherIntensity);
 					P.WeatherSource = TEXT("team_env");
 				}
 			}
@@ -704,6 +732,7 @@ bool UEcoPolicyV3IntegratedSubsystem::PollEnvironment(bool bForce, bool bTreesOn
 		if (Regions && Regions->GetEnvironmentState(Ctx.RegionId, Team))
 		{
 			const uint8 State = static_cast<uint8>(Team.WeatherState);
+			const bool bWasKnown = Ctx.bEnvTeamKnown;
 			if (!Ctx.bEnvTeamKnown)
 			{
 				// 처음 본 값이 바탕 (지역이 늦게 등록됐다). 팀 날씨 출처가 맡는 지역이면 그 값은 시작 때 넣었을 날씨다 (InitContextEnv) — 이미 세계가 돌고 있으므로
@@ -717,14 +746,24 @@ bool UEcoPolicyV3IntegratedSubsystem::PollEnvironment(bool bForce, bool bTreesOn
 					bWant = true;
 				}
 			}
-			else if (State != Ctx.EnvTeamWeather || Team.Rainfall != Ctx.EnvTeamRainfall)
+			else if (IsTeamWeatherChanged(
+						Team.WeatherState == EEcoWeatherState::Rain || Team.WeatherState == EEcoWeatherState::Storm
+							? EcoWorldV3::kWeatherRain : EcoWorldV3::kWeatherClear,
+						Ctx.EnvTeamRainfall,
+						Team.WeatherState == EEcoWeatherState::Rain || Team.WeatherState == EEcoWeatherState::Storm
+							? EcoWorldV3::kWeatherRain : EcoWorldV3::kWeatherClear,
+						Team.Rainfall)
+					|| State != Ctx.EnvTeamWeather)
 			{
 				TeamWeather(Team, WantKind, WantIntensity);
 				WantSource = TEXT("team_env");
 				bWant = true;
 			}
-			Ctx.EnvTeamWeather = State;
-			Ctx.EnvTeamRainfall = Team.Rainfall;
+			if (bWant || !bWasKnown)
+			{
+				Ctx.EnvTeamWeather = State;
+				Ctx.EnvTeamRainfall = Team.Rainfall;
+			}
 		}
 		if (const TCHAR* Name = WeatherCvarName(Ctx.RegionId))
 		{
@@ -773,9 +812,11 @@ bool UEcoPolicyV3IntegratedSubsystem::PollEnvironment(bool bForce, bool bTreesOn
 						   *Ctx.RegionId.ToString(), *WeatherText(WantKind, WantIntensity), *WantSource);
 				}
 			}
-			else if (WantKind == Cur.Kind && WantIntensity == Cur.Intensity)
+			else if ((WantSource == TEXT("team_env")
+						&& !IsTeamWeatherChanged(Cur.Kind, Cur.Intensity, WantKind, WantIntensity))
+					|| (WantSource != TEXT("team_env") && WantKind == Cur.Kind && WantIntensity == Cur.Intensity))
 			{
-				P.bWeather = false;   // 지금 날씨와 같다 (앞서 대기한 바뀜도 버린다)
+				P.bWeather = false;   // 지금 날씨와 같다 (또는 team_env 미세 변화 — 앞서 대기한 바뀜도 버린다)
 			}
 			else
 			{

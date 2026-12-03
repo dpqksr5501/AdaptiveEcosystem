@@ -17,10 +17,20 @@
 #include "GameFramework/PlayerController.h"
 #include "Player/EcoCombatRelevanceComponent.h"
 #include "ProfilingDebugging/CpuProfilerTrace.h"
+#include "HAL/IConsoleManager.h"
 #if !UE_BUILD_SHIPPING
 #include "Components/SkeletalMeshComponent.h"
 #include "Network/EcoGameState.h"
 #endif
+
+namespace
+{
+	TAutoConsoleVariable<int32> CVarEcoSoftenAbruptFacing(
+		TEXT("eco.Creature.SoftenAbruptFacing"),
+		1,
+		TEXT("Smooth abrupt yaw reversals on spawned creature representations when ecosystem life is enabled (0=off, 1=on)."),
+		ECVF_Default);
+}
 
 void AEcoCreatureIntegrationSpawner::SyncVisuals(float Delta)
 {
@@ -185,6 +195,10 @@ void AEcoCreatureIntegrationSpawner::SyncVisuals(float Delta)
 			if (bTrace) TraceStage = TEXT("BindRejected");
 #endif
 			if (!Actor->BindIdentity(Input.Id, Input.Species)) { Actor->Destroy(); continue; }
+			if (bEnableEcosystemLife && CVarEcoSoftenAbruptFacing.GetValueOnGameThread() != 0)
+			{
+				Actor->bSoftenAbruptFacing = true;
+			}
 			Actor->SetCoatPalette(CoatPalette);
 			auto& Binding = Visuals.FindOrAdd(Input.Id); Binding.Actor = Actor; Binding.Sequence = 0; ++Adds;
 			Existing = &Binding;

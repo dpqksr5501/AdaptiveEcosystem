@@ -7,7 +7,9 @@
 #include "AI/Policy/EcoBehaviorFragments.h"
 #include "AI/Policy/EcoPolicyV3IntegratedSubsystem.h"
 #include "AI/Policy/R10/EcoR10DemoSubsystem.h"
+#include "Components/AudioComponent.h"
 #include "Core/EcoRuntimeSettings.h"
+#include "HAL/IConsoleManager.h"
 #include "AI/Social/EcoSocialFragments.h"
 #include "AI/Social/Shelter/EcoShelterSubsystem.h"
 #include "Ecology/EcologySimulationSubsystem.h"
@@ -31,7 +33,9 @@
 #include "World/EcologyWorldSubsystem.h"
 #include "World/EcoWorldClockSubsystem.h"
 #include "EngineUtils.h"
+#include "Engine/Level.h"
 #include "Engine/World.h"
+#include "TimerManager.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "HAL/PlatformMisc.h"
@@ -93,6 +97,15 @@ void AEcoCreatureIntegrationSpawner::BeginPlay()
     int32 LifeOverride=-1;
     if(FParse::Value(FCommandLine::Get(),TEXT("EcoEcosystemLife="),LifeOverride)&&(LifeOverride==0||LifeOverride==1))bEnableEcosystemLife=LifeOverride!=0;
     const FString MapPackage = UWorld::RemovePIEPrefix(GetWorld()->GetPackage()->GetName());
+    static const auto CVarExpansionCoatPalette = IConsoleManager::Get().FindConsoleVariable(TEXT("eco.Expansion.CoatPalette"))
+        ? IConsoleManager::Get().FindConsoleVariable(TEXT("eco.Expansion.CoatPalette"))
+        : IConsoleManager::Get().RegisterConsoleVariable(TEXT("eco.Expansion.CoatPalette"), 1,
+            TEXT("Load DA_IslandCoatPalette at runtime on LV_IslandExpansion_WP when none is authored (0=off, 1=on)."), ECVF_Default);
+    if (MapPackage == TEXT("/Game/Map/LV_IslandExpansion_WP") && !CoatPalette
+        && CVarExpansionCoatPalette && CVarExpansionCoatPalette->GetInt() != 0)
+    {
+        CoatPalette = LoadObject<UEcoCreatureCoatPalette>(nullptr, TEXT("/Game/JYU/Ecosystem/IslandCoats/DA_IslandCoatPalette.DA_IslandCoatPalette"));
+    }
     bEnableFunctionalTraits = MapPackage == TEXT("/Game/JYU/Maps/LV_JYU_IslandEcosystemRefreshed")
         || MapPackage == TEXT("/Game/Map/LV_IslandExpansion_WP");
 #if WITH_DEV_AUTOMATION_TESTS
@@ -170,6 +183,17 @@ void AEcoCreatureIntegrationSpawner::BeginPlay()
 #endif
 	for (TActorIterator<AEcologyRegion> It(GetWorld()); It; ++It) Regions.Add(*It);
 	Regions.Sort([](const AEcologyRegion& A, const AEcologyRegion& B) { return A.RegionId.LexicalLess(B.RegionId); });
+	if (GetNetMode() == NM_DedicatedServer && bEnableVegetation)
+	{
+		SilenceDedicatedServerVisualWeather();
+		if (UWorld* World = GetWorld())
+		{
+			WeatherActorSpawnedHandle = World->AddOnActorSpawnedHandler(
+				FOnActorSpawned::FDelegate::CreateUObject(this, &AEcoCreatureIntegrationSpawner::SilenceDedicatedServerVisualWeatherActor));
+			WeatherLevelAddedHandle = FWorldDelegates::LevelAddedToWorld.AddUObject(
+				this, &AEcoCreatureIntegrationSpawner::OnWeatherLevelAddedToWorld);
+		}
+	}
 	if (!RegisterTemplates()) { UE_LOG(LogTemp, Error, TEXT("[Eco Integration] Missing creature configs/bubble registration.")); return; }
 	if (!bAuthorityWorld)
 	{
@@ -286,6 +310,7 @@ void AEcoCreatureIntegrationSpawner::Tick(float Delta)
 		{ bWaitingForHabitat = false; FailRuntime(TEXT("Habitat streaming timeout")); return; }
 		if (GetWorld()->GetTimeSeconds() - StartedAt < 0.25 || !HabitatStreamingSource->IsStreamingCompleted()) return;
 		bWaitingForHabitat = false;
+		if (GetNetMode() == NM_DedicatedServer && bEnableVegetation) SilenceDedicatedServerVisualWeather();
 		if (!(bReady = StartAuthority())) { FailRuntime(TEXT("Authority initialization after habitat streaming")); return; }
 	}
 	if (!bReady || !FMath::IsFinite(Delta) || Delta <= 0) return;
@@ -391,9 +416,75 @@ void AEcoCreatureIntegrationSpawner::FailRuntime(const TCHAR* Reason)
 	UE_LOG(LogTemp, Error, TEXT("[Eco Integration] Runtime stopped: %s Step=%lld Owned=%d WorldTime=%.3f"), Reason, Step, Owned.Num(), GetWorld()->GetTimeSeconds());
 }
 
+static bool IsDedicatedServerVisualWeatherActor(const AActor* Actor)
+{
+	if (!IsValid(Actor) || Actor->IsActorBeingDestroyed() || Actor->HasAnyFlags(RF_ClassDefaultObject)) return false;
+	const FString ClassName = Actor->GetClass()->GetName();
+	return ClassName.Contains(TEXT("BP_SHC_RainRegionalWeather"))
+		|| ClassName.Contains(TEXT("BP_SHC_SnowRegionalWeather"))
+		|| ClassName.Contains(TEXT("BP_SnowRegion"));
+}
+
+void AEcoCreatureIntegrationSpawner::SilenceDedicatedServerVisualWeatherActor(AActor* Actor)
+{
+	UWorld* World = GetWorld();
+	if (!World || GetNetMode() != NM_DedicatedServer || !bEnableVegetation || !IsDedicatedServerVisualWeatherActor(Actor)) return;
+	Actor->SetActorTickEnabled(false);
+	Actor->SetActorHiddenInGame(true);
+	World->GetTimerManager().ClearAllTimersForObject(Actor);
+	TInlineComponentArray<UActorComponent*> Components(Actor);
+	for (UActorComponent* Component : Components)
+	{
+		if (!Component) continue;
+		const FString CompClass = Component->GetClass()->GetName();
+		if (Component->IsA<UAudioComponent>() || CompClass.Contains(TEXT("Niagara")) || CompClass.Contains(TEXT("Particle")))
+		{
+			Component->Deactivate();
+			Component->SetComponentTickEnabled(false);
+		}
+	}
+	Actor->Destroy();
+}
+
+void AEcoCreatureIntegrationSpawner::SilenceDedicatedServerVisualWeather()
+{
+	UWorld* World = GetWorld();
+	if (!World || GetNetMode() != NM_DedicatedServer || !bEnableVegetation) return;
+	TArray<AActor*> Matches;
+	for (TActorIterator<AActor> It(World); It; ++It)
+	{
+		if (IsDedicatedServerVisualWeatherActor(*It)) Matches.Add(*It);
+	}
+	for (AActor* Actor : Matches)
+	{
+		SilenceDedicatedServerVisualWeatherActor(Actor);
+	}
+}
+
+void AEcoCreatureIntegrationSpawner::OnWeatherLevelAddedToWorld(ULevel* InLevel, UWorld* InWorld)
+{
+	if (!InLevel || InWorld != GetWorld() || GetNetMode() != NM_DedicatedServer || !bEnableVegetation) return;
+	TArray<AActor*> Matches;
+	for (AActor* Actor : InLevel->Actors)
+	{
+		if (IsDedicatedServerVisualWeatherActor(Actor)) Matches.Add(Actor);
+	}
+	for (AActor* Actor : Matches)
+	{
+		SilenceDedicatedServerVisualWeatherActor(Actor);
+	}
+}
+
 void AEcoCreatureIntegrationSpawner::EndPlay(const EEndPlayReason::Type Reason)
 {
 	FWorldDelegates::OnWorldPostActorTick.Remove(PostTickHandle);
+	FWorldDelegates::LevelAddedToWorld.Remove(WeatherLevelAddedHandle);
+	if (UWorld* World = GetWorld())
+	{
+		World->RemoveOnActorSpawnedHandler(WeatherActorSpawnedHandle);
+	}
+	WeatherActorSpawnedHandle.Reset();
+	WeatherLevelAddedHandle.Reset();
 	if (MixedNativeStep && GetWorld())
 		if (auto* Native = GetWorld()->GetSubsystem<UEcoPolicyV3IntegratedSubsystem>()) Native->SetAuthorityBoundaries(false);
     ResetCombat();

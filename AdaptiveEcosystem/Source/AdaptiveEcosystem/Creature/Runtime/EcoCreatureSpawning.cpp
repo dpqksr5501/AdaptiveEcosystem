@@ -23,7 +23,24 @@
 #include "World/EcoWorldClockSubsystem.h"
 #include "EngineUtils.h"
 #include "Core/EcoRuntimeSettings.h"
+#include "HAL/IConsoleManager.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "Creature/Runtime/Interaction/EcoSpeciesAIInteractionSubsystem.h"
+
+namespace
+{
+	TAutoConsoleVariable<float> CVarWorldClockDaySeconds(
+		TEXT("eco.WorldClock.DaySeconds"), 0.0f,
+		TEXT("Override daytime duration in seconds when > 0 (0 uses map/pacing default)."), ECVF_Default);
+	TAutoConsoleVariable<float> CVarWorldClockNightSeconds(
+		TEXT("eco.WorldClock.NightSeconds"), 0.0f,
+		TEXT("Override nighttime duration in seconds when > 0 (0 uses map/pacing default)."), ECVF_Default);
+	TAutoConsoleVariable<int32> CVarExpansionClockPacing(
+		TEXT("eco.WorldClock.ExpansionPacing"), 1,
+		TEXT("Apply natural 300s/180s day-night pacing on LV_IslandExpansion_WP when authored values are default 60/60 (0=off, 1=on)."),
+		ECVF_Default);
+}
 
 bool AEcoCreatureIntegrationSpawner::BuildSpawnPositions(const FEcoCreatureSpawnGroup& Group, int32 Count, bool bPredator, TArray<FVector>& Out) const
 {
@@ -113,7 +130,35 @@ bool AEcoCreatureIntegrationSpawner::StartAuthority()
 	auto* GameState = GetWorld()->GetGameState<AEcoGameState>();
 	if (!GameState) return false;
 	FEcoFoodEventSettings Day, Night; Day.bEnabled = Night.bEnabled = false;
-	if (!Clock->StartClock(GameState->GetWorldEpoch(), DaySeconds, NightSeconds)
+	double EffectiveDaySeconds = DaySeconds;
+	double EffectiveNightSeconds = NightSeconds;
+	const FString MapPkg = UWorld::RemovePIEPrefix(GetWorld()->GetPackage()->GetName());
+	if (!GIsAutomationTesting && MapPkg == TEXT("/Game/Map/LV_IslandExpansion_WP")
+		&& CVarExpansionClockPacing.GetValueOnGameThread() != 0
+		&& FMath::IsNearlyEqual(DaySeconds, 60.0) && FMath::IsNearlyEqual(NightSeconds, 60.0))
+	{
+		EffectiveDaySeconds = 300.0;
+		EffectiveNightSeconds = 180.0;
+	}
+	if (CVarWorldClockDaySeconds.GetValueOnGameThread() > 0.0f)
+	{
+		EffectiveDaySeconds = static_cast<double>(CVarWorldClockDaySeconds.GetValueOnGameThread());
+	}
+	if (CVarWorldClockNightSeconds.GetValueOnGameThread() > 0.0f)
+	{
+		EffectiveNightSeconds = static_cast<double>(CVarWorldClockNightSeconds.GetValueOnGameThread());
+	}
+	double CmdDay = 0.0, CmdNight = 0.0;
+	if (FParse::Value(FCommandLine::Get(), TEXT("EcoDaySeconds="), CmdDay) && CmdDay >= 1.0)
+	{
+		EffectiveDaySeconds = CmdDay;
+	}
+	if (FParse::Value(FCommandLine::Get(), TEXT("EcoNightSeconds="), CmdNight) && CmdNight >= 1.0)
+	{
+		EffectiveNightSeconds = CmdNight;
+	}
+	UE_LOG(LogTemp, Log, TEXT("[Eco WorldClock] Map=%s DaySeconds=%.1f NightSeconds=%.1f"), *MapPkg, EffectiveDaySeconds, EffectiveNightSeconds);
+	if (!Clock->StartClock(GameState->GetWorldEpoch(), EffectiveDaySeconds, EffectiveNightSeconds)
 		|| !Ecology->StartResourceSimulation(GameState->GetWorldEpoch(), Day, Night,
 			GetDefault<UEcoRuntimeSettings>()->bPrintResourceChanges)) return false;
 	Registry->SetFoodProvider(this); Registry->SetCoverProvider(this);

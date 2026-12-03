@@ -46,4 +46,5 @@ private:
 	int32 LastSummaryEpoch = 0;
 	int32 LastSummaryRevision = 0;
 	bool bCycleRejected = false;
+	bool bExpansionPacingApplied = false;
 };

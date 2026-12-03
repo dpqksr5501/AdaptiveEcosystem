@@ -4,7 +4,15 @@
 #include "World/EcoWorldClockSubsystem.h"
 #include "Ecology/EcologySimulationSubsystem.h"
 #include "Engine/World.h"
+#include "HAL/IConsoleManager.h"
 #include "Network/EcoGameState.h"
+
+namespace
+{
+	TAutoConsoleVariable<float> CVarEcoRainCycleScale(
+		TEXT("eco.Environment.RainCycleScale"), 1.0f,
+		TEXT("Scale factor applied to authored RainCycleSeconds at game runtime (0.1..20.0)."), ECVF_Default);
+}
 
 AEcoRegionEnvironmentAdapter::AEcoRegionEnvironmentAdapter()
 {
@@ -91,6 +99,32 @@ void AEcoRegionEnvironmentAdapter::Tick(float DeltaSeconds)
 	FEcoServerTimeSnapshot Time;
 	if (bAuthorityWorld)
 	{
+		if (!bExpansionPacingApplied)
+		{
+			bExpansionPacingApplied = true;
+			if (!GIsAutomationTesting && bCycleRainfall
+				&& UWorld::RemovePIEPrefix(GetWorld()->GetPackage()->GetName()) == TEXT("/Game/Map/LV_IslandExpansion_WP"))
+			{
+				if (FMath::IsNearlyEqual(RainCycleSeconds, 180.0))
+				{
+					RainCycleSeconds = 540.0;
+				}
+				if (FMath::IsNearlyEqual(RainTransitionFraction, 0.1f))
+				{
+					RainTransitionFraction = 0.20f;
+				}
+			}
+			const float CycleScale = FMath::Clamp(CVarEcoRainCycleScale.GetValueOnGameThread(), 0.1f, 20.0f);
+			if (bCycleRainfall && !FMath::IsNearlyEqual(CycleScale, 1.0f))
+			{
+				RainCycleSeconds = FMath::Clamp(RainCycleSeconds * static_cast<double>(CycleScale), 20.0, 86400.0);
+			}
+			if (!GIsAutomationTesting && bCycleRainfall)
+			{
+				UE_LOG(LogTemp, Log, TEXT("[Eco Environment] Adapter=%s RainCycleSeconds=%.1f RainTransitionFraction=%.2f"),
+					*GetName(), RainCycleSeconds, RainTransitionFraction);
+			}
+		}
 		if (bApplyAuthoredWeather && !bCycleRainfall) ApplyWeatherToRegions(AuthoredWeather, false);
 		const auto* Clock = GetWorld()->GetSubsystem<UEcoWorldClockSubsystem>();
 		if (Clock && Clock->IsClockRunning()) Time = Clock->GetServerTime();

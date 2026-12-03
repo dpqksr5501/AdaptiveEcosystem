@@ -452,11 +452,12 @@ def tick(dt):
             pc=u.GameplayStatics.get_player_controller(w,0);pawn=pc.get_controlled_pawn()
             if not pawn or not pawn.player_state:return
             fire=pawn.get_component_by_class(u.EcoWeaponFireComponent)
-            if not state.get("bound"):
+            fire_path=fire.get_path_name() if fire else None
+            if fire and state.get("bound_fire")!=fire_path:
                 fire.on_damage_outcome.add_callable(event)
                 fire.on_shot.add_callable(shot)
                 (out/(name+"_Pawn.json")).write_text(json.dumps({"player_id":pawn.player_state.get_editor_property("player_id")}))
-                state["bound"]=True
+                state["bound_fire"]=fire_path
             visuals=[v for v in u.GameplayStatics.get_all_actors_of_class(w,u.EcoCreatureRepresentationActor) if v.get_editor_property("bound")]
             if name=="B" and not shared_target:
                 for v in visuals:v.set_actor_hidden_in_game(True)

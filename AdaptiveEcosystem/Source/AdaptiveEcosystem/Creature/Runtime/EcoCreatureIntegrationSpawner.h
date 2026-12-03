@@ -600,8 +600,13 @@ private:
 	void PublishSummary();
 	void FailRuntime(const TCHAR* Reason);
 	TMap<FName,double> NextPresentationAlarm;
+	void SilenceDedicatedServerVisualWeatherActor(AActor* Actor);
+	void SilenceDedicatedServerVisualWeather();
+	void OnWeatherLevelAddedToWorld(class ULevel* InLevel, UWorld* InWorld);
 	void OnWorldPostActorTick(UWorld* World, ELevelTick TickType, float DeltaSeconds);
 	FDelegateHandle PostTickHandle;
+	FDelegateHandle WeatherActorSpawnedHandle;
+	FDelegateHandle WeatherLevelAddedHandle;
 	AEcologyRegion* FindRegion(const FVector& Position) const;
 	UPROPERTY(Transient) TArray<TObjectPtr<AEcologyRegion>> Regions;
 	UPROPERTY(Transient) TArray<TObjectPtr<UMassEntityConfigAsset>> AdditionalClientConfigs;
