@@ -18,6 +18,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "ContentStreaming.h"
 #include "Debug/DebugDrawService.h"
+#include "Dom/JsonObject.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "Engine/Font.h"
@@ -39,6 +40,8 @@
 #include "Misc/Parse.h"
 #include "Misc/PackageName.h"
 #include "Misc/Paths.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
 #include "ShaderCompiler.h"
 #include "UnrealClient.h"
 
@@ -65,7 +68,9 @@ namespace EcoR10DemoImpl
 		TEXT("R10 데모 지형 칸 (m, 0.5 ~ 4). 학습 맵과 같은 1 m 가 기본 — 먹이 용량이 칸마다 값이라."), ECVF_Default);
 	static TAutoConsoleVariable<FString> CVarPer(TEXT("eco.R10Demo.PerSpecies"), TEXT("8,12"),
 		TEXT("R10 데모 종마다 '시작 수,상한' (예 8,12)."), ECVF_Default);
-	static TAutoConsoleVariable<float> CVarSpeed(TEXT("eco.R10Demo.Speed"), 1.0f, TEXT("R10 데모 빠르기 (1 = 학습 세계 시간 그대로)."), ECVF_Default);
+	static TAutoConsoleVariable<FString> CVarEcoProfile(TEXT("eco.R10Demo.EcoProfile"), TEXT(""),
+		TEXT("Opt-in R10 생태 밸런스 JSON 프로필 경로 (비면 기본 균등 PerSpecies/FRules 사용)."), ECVF_Default);
+	static TAutoConsoleVariable<float> CVarSpeed(TEXT("eco.R10Demo.Speed"), 1.0f, TEXT("R10 데모 빠르기 (1 = 학습 세계 시간 그대로, 최대 100)."), ECVF_Default);
 	static TAutoConsoleVariable<int32> CVarSeed(TEXT("eco.R10Demo.Seed"), 1, TEXT("R10 데모 시드 (장면·확률 뽑기)."), ECVF_Default);
 	static TAutoConsoleVariable<FString> CVarOnlyMap(TEXT("eco.R10Demo.OnlyMap"), TEXT(""),
 		TEXT("R10 데모를 콘솔 값(eco.R10Demo 1)으로 켰을 때 이 맵들(패키지 경로 또는 짧은 이름, 쉼표)에서만 Play 때 켬. 비면 모든 맵. 명령줄·Play 중 직접 친 값은 거르지 않음."),
@@ -79,6 +84,165 @@ namespace EcoR10DemoImpl
 	constexpr int64 kStableBase = 9100000000ll;   // 표현 액터 id (팀 개체·R9 데모와 겹치지 않게)
 	const FName kRegion(TEXT("R10Demo"));
 	constexpr double kDecisionS = EcoR10::kStepS * EcoR10::kDecisionSteps;
+
+	struct FEcoR10RosterOverride
+	{
+		int32 Start = 0;
+		int32 Cap = 1;
+	};
+
+	struct FEcoR10DoubleRuleSpec
+	{
+		const TCHAR* JsonKey;
+		double EcoR10::FRules::* Member;
+		double MinVal;
+		double MaxVal;
+	};
+
+	const FEcoR10DoubleRuleSpec kEcoProfileRuleSpecs[] = {
+		{TEXT("mate_e_min"), &EcoR10::FRules::MateEMin, 0.20, 0.95},
+		{TEXT("birth_e_min"), &EcoR10::FRules::BirthEMin, 0.15, 0.90},
+		{TEXT("birth_cost"), &EcoR10::FRules::BirthCost, 0.05, 0.60},
+		{TEXT("carcass_meat_per_kg"), &EcoR10::FRules::CarcassMeatPerKg, 0.20, 1.50},
+		{TEXT("carcass_life_s"), &EcoR10::FRules::CarcassLifeS, 60.0, 1200.0},
+		{TEXT("approach_min_mps"), &EcoR10::FRules::ApproachMinMps, 0.05, 1.00},
+		{TEXT("bite_damage_k"), &EcoR10::FRules::BiteDamageK, 0.20, 1.50},
+		{TEXT("bite_cone_cos"), &EcoR10::FRules::BiteConeCos, 0.00, 0.95},
+		{TEXT("reserve_refill"), &EcoR10::FRules::ReserveRefill, 0.05, 0.80},
+		{TEXT("reserve_draw_below"), &EcoR10::FRules::ReserveDrawBelow, 0.05, 0.80},
+	};
+
+	struct FEcoR10EcoProfile
+	{
+		FString ProfileName;
+		FString ResolvedPath;
+		int32 DefaultStart = -1;
+		int32 DefaultCap = -1;
+		TMap<FString, FEcoR10RosterOverride> Roster;
+		TMap<FString, double> RuleValues;
+		int32 CarcassSlotsOverride = -1;
+		int32 AppliedRuleCount = 0;
+	};
+
+	static bool LoadEcoProfile(const FString& RawPath, const FString& DemoDir, FEcoR10EcoProfile& Out, FString& OutError)
+	{
+		Out = FEcoR10EcoProfile();
+		const FString Trimmed = RawPath.TrimStartAndEnd();
+		if (Trimmed.IsEmpty())
+		{
+			OutError = TEXT("EcoProfile 경로가 비어 있습니다.");
+			return false;
+		}
+		TArray<FString> Candidates;
+		Candidates.Add(FPaths::IsRelative(Trimmed) ? FPaths::ConvertRelativePathToFull(Trimmed) : Trimmed);
+		if (FPaths::IsRelative(Trimmed))
+		{
+			Candidates.Add(FPaths::Combine(DemoDir, Trimmed));
+			Candidates.Add(FPaths::Combine(DemoDir, TEXT("profiles"), Trimmed));
+			Candidates.Add(FPaths::Combine(FPaths::ProjectDir(), Trimmed));
+		}
+		FString JsonText;
+		for (const FString& Candidate : Candidates)
+		{
+			if (FFileHelper::LoadFileToString(JsonText, *Candidate, FFileHelper::EHashOptions::None))
+			{
+				Out.ResolvedPath = FPaths::ConvertRelativePathToFull(Candidate);
+				break;
+			}
+		}
+		if (Out.ResolvedPath.IsEmpty())
+		{
+			OutError = FString::Printf(TEXT("EcoProfile %s 를 찾지 못함"), *Trimmed);
+			return false;
+		}
+		TSharedPtr<FJsonObject> Root;
+		const TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(JsonText);
+		if (!FJsonSerializer::Deserialize(Reader, Root) || !Root.IsValid())
+		{
+			OutError = FString::Printf(TEXT("EcoProfile JSON 파싱 실패: %s"), *Out.ResolvedPath);
+			return false;
+		}
+		double SchemaVersion = 0.0;
+		if (!Root->TryGetNumberField(TEXT("schema_version"), SchemaVersion) || FMath::RoundToInt(SchemaVersion) != 1)
+		{
+			OutError = FString::Printf(TEXT("EcoProfile schema_version != 1: %s"), *Out.ResolvedPath);
+			return false;
+		}
+		Root->TryGetStringField(TEXT("profile_name"), Out.ProfileName);
+		if (Out.ProfileName.IsEmpty())
+		{
+			Out.ProfileName = FPaths::GetBaseFilename(Out.ResolvedPath);
+		}
+		double NumVal = 0.0;
+		if (Root->TryGetNumberField(TEXT("default_start"), NumVal))
+		{
+			Out.DefaultStart = FMath::Clamp(FMath::RoundToInt(NumVal), 0, 60);
+		}
+		if (Root->TryGetNumberField(TEXT("default_cap"), NumVal))
+		{
+			Out.DefaultCap = FMath::Clamp(FMath::RoundToInt(NumVal), 1, 80);
+		}
+		const TSharedPtr<FJsonObject>* RosterObj = nullptr;
+		if (Root->TryGetObjectField(TEXT("roster"), RosterObj) && RosterObj && RosterObj->IsValid())
+		{
+			for (const auto& Pair : (*RosterObj)->Values)
+			{
+				const FString SpeciesKey(Pair.Key);
+				const TSharedPtr<FJsonObject>* EntryObj = nullptr;
+				if (!Pair.Value.IsValid() || !Pair.Value->TryGetObject(EntryObj) || !EntryObj || !EntryObj->IsValid())
+				{
+					OutError = FString::Printf(TEXT("EcoProfile roster.%s 형식이 잘못됨"), *SpeciesKey);
+					return false;
+				}
+				double StartD = 0.0, CapD = 1.0;
+				if (!(*EntryObj)->TryGetNumberField(TEXT("start"), StartD) || !(*EntryObj)->TryGetNumberField(TEXT("cap"), CapD))
+				{
+					OutError = FString::Printf(TEXT("EcoProfile roster.%s 에 start/cap 누락"), *SpeciesKey);
+					return false;
+				}
+				FEcoR10RosterOverride Entry;
+				Entry.Start = FMath::Clamp(FMath::RoundToInt(StartD), 0, 60);
+				Entry.Cap = FMath::Clamp(FMath::Max(Entry.Start, FMath::RoundToInt(CapD)), 1, 80);
+				Out.Roster.Add(SpeciesKey, Entry);
+			}
+		}
+		const TSharedPtr<FJsonObject>* RulesObj = nullptr;
+		if (Root->TryGetObjectField(TEXT("rules_overrides"), RulesObj) && RulesObj && RulesObj->IsValid())
+		{
+			for (const FEcoR10DoubleRuleSpec& Spec : kEcoProfileRuleSpecs)
+			{
+				double Val = 0.0;
+				if ((*RulesObj)->TryGetNumberField(Spec.JsonKey, Val) && FMath::IsFinite(Val))
+				{
+					Out.RuleValues.Add(Spec.JsonKey, FMath::Clamp(Val, Spec.MinVal, Spec.MaxVal));
+				}
+			}
+			double SlotsVal = 0.0;
+			if ((*RulesObj)->TryGetNumberField(TEXT("carcass_slots"), SlotsVal) && FMath::IsFinite(SlotsVal))
+			{
+				Out.CarcassSlotsOverride = FMath::Clamp(FMath::RoundToInt(SlotsVal), 8, 128);
+			}
+		}
+		return true;
+	}
+
+	static void ApplyEcoProfileRules(FEcoR10EcoProfile& Profile, EcoR10::FRules& Rules)
+	{
+		Profile.AppliedRuleCount = 0;
+		for (const FEcoR10DoubleRuleSpec& Spec : kEcoProfileRuleSpecs)
+		{
+			if (const double* Val = Profile.RuleValues.Find(Spec.JsonKey))
+			{
+				Rules.*(Spec.Member) = *Val;
+				++Profile.AppliedRuleCount;
+			}
+		}
+		if (Profile.CarcassSlotsOverride >= 8)
+		{
+			Rules.CarcassSlots = Profile.CarcassSlotsOverride;
+			++Profile.AppliedRuleCount;
+		}
+	}
 
 	/** 종 id → 표현 BP 경로 후보 · 자리표시 색 · 고기 먹는 몸(먹기 자세만). 그리기 전용 — 행동·규칙에 쓰지 않음. */
 	struct FVis
@@ -204,6 +368,7 @@ struct FEcoR10DemoState
 	bool bRespawn = true;
 	FString OnlyMap;
 	FString Dir;
+	FString EcoProfilePath;
 	int32 AreaM = 300;
 	double CellM = 1.0;
 	int32 Start = 8, Cap = 12;
@@ -259,6 +424,7 @@ struct FEcoR10DemoState
 	int64 Decisions = 0;
 	double RunningSince = 0.0;
 	double NextLogAt = 30.0;
+	double NextSimLogAt = 1800.0;
 	FString MapLine, BrainLine, BodyLine;
 
 	// 환경 · 감지기 · 두뇌 묶음 (적응 시연)
@@ -400,6 +566,12 @@ static void ResolveR10DemoSettings(FEcoR10DemoState& S)
 	{
 		S.Start = FMath::Clamp(A, 0, 60);
 		S.Cap = FMath::Clamp(FMath::Max(A, B), 1, 80);
+	}
+	S.EcoProfilePath = CVarEcoProfile.GetValueOnGameThread().TrimStartAndEnd();
+	FString CmdEcoProfile;
+	if (FParse::Value(Cmd, TEXT("-EcoR10EcoProfile="), CmdEcoProfile))
+	{
+		S.EcoProfilePath = CmdEcoProfile.TrimStartAndEnd();
 	}
 	int32 Seed = CVarSeed.GetValueOnGameThread();
 	FParse::Value(Cmd, TEXT("-EcoR10Seed="), Seed);
@@ -1330,17 +1502,50 @@ bool UEcoR10DemoSubsystem::ScanAndBuild(FString& OutError, bool bLastTry)
 	Cfg.Species = S.Species;
 	Cfg.Seed = S.Seed;
 	Cfg.Respawn = S.bRespawn;
+	EcoR10DemoImpl::FEcoR10EcoProfile EcoProfile;
+	bool bHasEcoProfile = false;
+	if (!S.EcoProfilePath.IsEmpty())
+	{
+		if (!EcoR10DemoImpl::LoadEcoProfile(S.EcoProfilePath, S.Dir, EcoProfile, OutError))
+		{
+			return false;
+		}
+		bHasEcoProfile = true;
+		EcoR10DemoImpl::ApplyEcoProfileRules(EcoProfile, Cfg.Rules);
+	}
 	UE_LOG(LogEcoR10Demo, Log, TEXT("[EcoR10Demo] Automatic replacement: %s"), S.bRespawn ? TEXT("on") : TEXT("off"));
 	S.IsHunter.assign(S.Species.size(), 0);
+	S.BaseCapOf.assign(S.Species.size(), S.Cap);
+	int32 TotalStart = 0;
 	for (int32 k = 0; k < static_cast<int32>(S.Species.size()); ++k)
 	{
 		const EcoR10::FSpecies& Sp = S.Species[static_cast<size_t>(k)];
 		S.IsHunter[static_cast<size_t>(k)] = (Sp.Diet[EcoR10::kDietMeat] > 0.0 && Sp.KillMassRatio > 0.0) ? 1 : 0;
+		const FString SpId = UTF8_TO_TCHAR(Sp.Id.c_str());
+		int32 SpStart = S.Start;
+		int32 SpCap = S.Cap;
+		if (bHasEcoProfile)
+		{
+			SpStart = EcoProfile.DefaultStart >= 0 ? EcoProfile.DefaultStart : S.Start;
+			SpCap = EcoProfile.DefaultCap >= 1 ? FMath::Max(SpStart, EcoProfile.DefaultCap) : FMath::Max(SpStart, S.Cap);
+			if (const EcoR10DemoImpl::FEcoR10RosterOverride* Entry = EcoProfile.Roster.Find(SpId))
+			{
+				SpStart = Entry->Start;
+				SpCap = Entry->Cap;
+			}
+		}
 		EcoR10::FRosterEntry E;
 		E.Species = k;
-		E.Start = S.Start;
-		E.Cap = (S.bEnvDemo && S.IsHunter[static_cast<size_t>(k)]) ? S.Cap * 3 : S.Cap;   // 'hunters' 때 채울 칸 (상한은 아래에서 평소로)
+		E.Start = SpStart;
+		E.Cap = (S.bEnvDemo && S.IsHunter[static_cast<size_t>(k)]) ? SpCap * 3 : SpCap;   // 'hunters' 때 채울 칸 (상한은 아래에서 평소로)
 		Cfg.Roster.push_back(E);
+		S.BaseCapOf[static_cast<size_t>(k)] = SpCap;
+		TotalStart += SpStart;
+	}
+	if (bHasEcoProfile)
+	{
+		UE_LOG(LogEcoR10Demo, Log, TEXT("[EcoR10Demo] EcoProfile=%s Resolved=%s TotalStart=%d SpeciesOverrides=%d RulesOverrides=%d"),
+			*EcoProfile.ProfileName, *EcoProfile.ResolvedPath, TotalStart, EcoProfile.Roster.Num(), EcoProfile.AppliedRuleCount);
 	}
 	if (!S.World.Init(Cfg, &Err))
 	{
@@ -1348,7 +1553,6 @@ bool UEcoR10DemoSubsystem::ScanAndBuild(FString& OutError, bool bLastTry)
 		return false;
 	}
 	// 환경 바뀜의 바탕 (평소 상한 · 처음 먹이 층 · 날씨)
-	S.BaseCapOf.assign(S.Species.size(), S.Cap);
 	S.World.CapOf = S.BaseCapOf;
 	S.BaseCap = S.World.GCap;
 	S.BaseRegen = S.World.GRegen;
@@ -1595,10 +1799,11 @@ void UEcoR10DemoSubsystem::HandlePreActorTick(UWorld* World, ELevelTick TickType
 		return;
 	}
 	FEcoR10DemoState& S = *State;
-	const float Speed = FMath::Clamp(EcoR10DemoImpl::CVarSpeed.GetValueOnGameThread(), 0.0f, 20.0f);
+	const float Speed = FMath::Clamp(EcoR10DemoImpl::CVarSpeed.GetValueOnGameThread(), 0.0f, 100.0f);
 	S.Acc += FMath::Min(DeltaTime, 0.25f) * Speed;
+	const int32 MaxSteps = FMath::Clamp(FMath::CeilToInt(Speed * 0.5f), 6, 40);
 	int32 Steps = 0;
-	while (S.Acc >= EcoR10DemoImpl::kDecisionS && Steps < 6)
+	while (S.Acc >= EcoR10DemoImpl::kDecisionS && Steps < MaxSteps)
 	{
 		StepSim();
 		S.Acc -= EcoR10DemoImpl::kDecisionS;
@@ -1656,6 +1861,7 @@ void UEcoR10DemoSubsystem::Tick(float DeltaTime)
 		S.Phase = FEcoR10DemoState::EPhase::Running;
 		S.RunningSince = Now;
 		S.NextLogAt = 30.0;
+		S.NextSimLogAt = 1800.0;
 		S.Acc = 0.0;
 		S.NextCycleAt = Now + FMath::Max(1.0f, S.CamCycle);
 		PickSubject(-1, 1);
@@ -1709,6 +1915,14 @@ void UEcoR10DemoSubsystem::Tick(float DeltaTime)
 	{
 		S.NextLogAt += 30.0;
 		LogSummary(TEXT("30 초마다"));
+	}
+	if (S.Decisions * EcoR10DemoImpl::kDecisionS >= S.NextSimLogAt)
+	{
+		LogSummary(TEXT("시뮬 주기"));
+		while (S.Decisions * EcoR10DemoImpl::kDecisionS >= S.NextSimLogAt)
+		{
+			S.NextSimLogAt += 1800.0;
+		}
 	}
 }
 

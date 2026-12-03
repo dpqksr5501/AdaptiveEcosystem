@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "profile_name": "ecological_longterm",
+  "description": "Trophic-pyramid roster plus bounded FRules overrides (carcass yield/lifetime, predator reproduction threshold/cost, and small-carnivore pursuit approach tolerance) for multi-generation no-respawn longevity.",
+  "references": [
+    "Kleiber, M. (1932). Body size and metabolism. Hilgardia 6:315-353.",
+    "Damuth, J. (1981). Population density and body size in mammals. Nature 290:699-700.",
+    "Carbone, C. & Gittleman, J. L. (2002). A common rule for the scaling of carnivore density. Science 295:2273-2276.",
+    "Carbone, C. et al. (2007). The costs of carnivory. PLoS Biology 5(2):e22.",
+    "Hatton, I. A. et al. (2015). The predator-prey power law: Biomass scaling across terrestrial and aquatic biomes. Science 349(6252):aac6284."
+  ],
+  "default_start": 8,
+  "default_cap": 12,
+  "roster": {
+    "small_fish": { "start": 18, "cap": 28 },
+    "ariake_catfish": { "start": 12, "cap": 18 },
+    "rat": { "start": 18, "cap": 28 },
+    "jackrabbit": { "start": 14, "cap": 22 },
+    "common_carp": { "start": 12, "cap": 18 },
+    "crow": { "start": 10, "cap": 16 },
+    "deer": { "start": 12, "cap": 18 },
+    "bighorn": { "start": 10, "cap": 16 },
+    "boar": { "start": 8, "cap": 14 },
+    "horse": { "start": 6, "cap": 10 },
+    "buffalo": { "start": 5, "cap": 8 },
+    "mink": { "start": 6, "cap": 10 },
+    "fox": { "start": 4, "cap": 8 },
+    "golden_eagle": { "start": 3, "cap": 6 },
+    "wolf": { "start": 4, "cap": 8 },
+    "leopard": { "start": 2, "cap": 5 }
+  },
+  "rules_overrides": {
+    "carcass_meat_per_kg": 0.75,
+    "carcass_life_s": 450.0,
+    "mate_e_min": 0.50,
+    "birth_e_min": 0.35,
+    "birth_cost": 0.22,
+    "approach_min_mps": 0.25
+  }
+}

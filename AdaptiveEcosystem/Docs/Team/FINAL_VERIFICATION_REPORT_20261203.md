@@ -3,7 +3,7 @@
 - **대상 브랜치**: `codex/social-shelter-handoff` (`25e2d20a`; 원격 통합: `wonkii/jwj_1202` + `origin/Branch_Sinhyeok` 병합 + 구조 개선·패치 반영, 원격 `git push` 미실행)
 - **검증 기준 맵**: `/Game/Map/LV_IslandExpansion_WP` (7개 지역, 16종 초기 120마리, 24개 서식지 먹이 패치, `BP_EcoGameMode_Common`, `use_v3_policy=true`, `enable_vegetation=true`, `enable_ecosystem_life=true`, `enable_player_combat=true`, `fauna_food_visit_mode=2`, 런타임 `coat_palette=true`)
 - **원본 검증 산출물**: `AdaptiveEcosystem/Saved/FinalVerification_20261203/` (`AutomationPolish3`, `VegNetPolish3`, `expansion_motion_polish.json`, `ubt_polish3.log`, `unreal_mcp_tests.log`) 및 `AdaptiveEcosystem/Saved/RifleValidation/ExpansionPolish2/`
-- **상세 운영·계약·CVar·재현 절차**: [확장 섬 운영·계약·검증 기준서](EXPANSION_ISLAND_OPERATIONS_AND_CONTRACTS_20261203.md) (후속 문서 갱신 자체는 새 UBT/PIE를 실행하지 않으며, 모든 수치는 `25e2d20a` 검증 결과 기준)
+- **상세 운영·계약·CVar·재현 절차**: [확장 섬 운영·계약·검증 기준서](EXPANSION_ISLAND_OPERATIONS_AND_CONTRACTS_20261203.md), [R10 생태 밸런스 프로필 및 7,200초 검증](R10_ECOLOGICAL_BALANCE_PROFILE_20261203.md) (후속 문서 갱신 자체는 새 UBT/PIE를 실행하지 않으며, 모든 수치는 최신 커밋 검증 결과 기준)
 
 ---
 
@@ -57,7 +57,7 @@
 ## 4. Open Issues (#20 ~ #25) 현황
 
 - **#20 (팀 섬 지형·보금자리 이식)**: `/Game/Map/LV_IslandExpansion_WP`에서 7개 지역, 24개 패치, 16종 120마리 정상 스폰·권위 실행 확인.
-- **#21 (밍크 입수·상륙, 어류 부화)**: 일반 Play 240초 시드 2건에서 밍크 3마리·담수어 3종 생존 및 잉어 자연 출생(`6→7~8마리`) 확인. 단, R10 무보충 1,900초 시드 1·2 모두 밍크 0마리로 소멸(장기 밍크 생존율 개선 여지 잔존).
+- **#21 (밍크 입수·상륙, 어류 부화)**: 일반 Play 240초 시드 2건에서 밍크 3마리·담수어 3종 생존 및 잉어 자연 출생(`6→7~8마리`) 확인. R10 무보충 7,200초 검증 + opt-in 생태 피라미드 프로필(`-EcoR10EcoProfile=ecological_pyramid.json` / `ecological_longterm.json`) 도입으로 총 수용량(`84→139~156`마리) 및 밍크 조기 피식(`3→0`건) 개선을 검증했으나, `mink`·`golden_eagle`·`wolf`·`leopard` 장기 공존은 RL 두뇌·`species.txt`(`reach_m`/대사율) 재학습 영역으로 남음([상세 분석](R10_ECOLOGICAL_BALANCE_PROFILE_20261203.md)).
 - **#22 (WP 식생 HLOD·재고 복원)**: Dedicated + 2 Client 4개 식생 필드 전달·재고·늦은 접속 신생 개체 체격 복제 **PASS**(`VegNetPolish3/Relevance.json`, `VEGETATION_NETWORK_FINISHED`). Dedicated Server에서 `BP_SHC_*` / `BP_SnowRegion` 타이머 정리·제거로 `GetPlayerCameraManager` / `NULL AttachComponent` 경고 **0건** 확인.
 - **#23 (경사 발 관통·급회전·사체 안착)**: `SoftenAbruptFacing` 기본 활성 후 `>65도/<0.13s` 급회전 **168건(8,563쌍) → 0건(8,176쌍)** 해소, 40cm/s 이상 무변위 스톨 `7/4,576`(이전 `11/4,786`).
 - **#24 (발소리·사냥·사체 복제 종단)**: 확장 섬 Dedicated + 2 Client + 늦은 재접속 사냥(`server=13 clients=0`, 늑대 #49 사망·사체 100 일치) **완전 통과** (`Saved/RifleValidation/ExpansionPolish2/SharedLedger.json`).

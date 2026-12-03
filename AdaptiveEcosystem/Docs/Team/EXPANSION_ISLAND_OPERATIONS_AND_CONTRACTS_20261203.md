@@ -3,7 +3,7 @@
 > [!NOTE]
 > 이 문서는 브랜치 `codex/social-shelter-handoff` 커밋 `25e2d20a`까지 검증된 구현·계약·운영·재현 절차를 집약한 기준서입니다. 후속 문서 갱신 자체로는 새 UBT/PIE 실행을 하지 않았으며, 모든 검증 수치는 `25e2d20a` 및 [최종 통합 및 검증 보고서](FINAL_VERIFICATION_REPORT_20261203.md)의 기록을 따릅니다.
 
-상위 공통 지침은 [AGENTS.md](../../../AGENTS.md)와 [PROJECT_CONTEXT.md](../PROJECT_CONTEXT.md), 12월 2일 R10·보행 기초 기록은 [EXPANSION_ISLAND_RUNTIME_20261202.md](EXPANSION_ISLAND_RUNTIME_20261202.md), Unreal MCP 기본 설정은 [UNREAL_MCP_TEAM_PLAN_20261118.md](UNREAL_MCP_TEAM_PLAN_20261118.md)를 함께 참고합니다.
+상위 공통 지침은 [AGENTS.md](../../../AGENTS.md)와 [PROJECT_CONTEXT.md](../PROJECT_CONTEXT.md), 12월 2일 R10·보행 기초 기록은 [EXPANSION_ISLAND_RUNTIME_20261202.md](EXPANSION_ISLAND_RUNTIME_20261202.md), R10 생태 밸런스 프로필 및 7,200초 검증은 [R10_ECOLOGICAL_BALANCE_PROFILE_20261203.md](R10_ECOLOGICAL_BALANCE_PROFILE_20261203.md), Unreal MCP 기본 설정은 [UNREAL_MCP_TEAM_PLAN_20261118.md](UNREAL_MCP_TEAM_PLAN_20261118.md)를 함께 참고합니다.
 
 ---
 
@@ -71,7 +71,8 @@
 | `-EcoR10Seed=<정수>` / `eco.R10Demo.Seed` | `1` | 장면·확률 시드 |
 | `-EcoR10EnvAt=<초>,<환경>[;...]` | 없음 | 지정 시뮬 시각에 환경 전환 (`normal`, `drought`, `winter`, `hunters`, `deforest`, `plenty`, `peace`) |
 | `-EcoR10Adapt=<0\|1>` | `1` | `0`이면 환경 변화 시에도 두뇌를 교체하지 않음 (`Adapt=0` vs `Adapt=1` 대조용) |
-| `eco.R10Demo.Speed` | `1.0` | R10 시뮬레이션 배속 (시연/촬영 시 `20` 등 사용) |
+| `eco.R10Demo.Speed` | `1.0` | R10 시뮬레이션 배속 (**`0.0 ~ 100.0`**, 프레임당 최대 결정 예산 연동; 시연 `20`, 장기 시험 `80` 사용) |
+| `-EcoR10EcoProfile=<경로>` / `eco.R10Demo.EcoProfile` | `""` (끔) | opt-in 생태 밸런스 JSON 프로필(`ecological_pyramid.json`, `ecological_longterm.json` 등) 로드 |
 | `eco.R10Demo.Env` | `""` | Play 중 수동 환경 전환 CVar |
 
 ---
@@ -140,7 +141,7 @@
 | Unreal MCP 단위 테스트 | 미기록 | **6/6 tests OK (`0.873s`)** | `.gemini/settings.json` 포트 `8000` |
 
 ### 알려진 한계 및 범위 외
-1. **장기 R10 밍크 생존율**: 자동 보충을 끈(`-EcoR10NoRespawn`) 1,900초 R10 시드 1·2 모두 밍크 0마리로 소멸(장기 생태 파라미터 조정은 RL 영역이므로 미변경).
+1. **장기 R10 포식자 공존 한계 (7,200초 무보충 기준)**: 기본 균등 스폰(`8,12`)과 피라미드/장기 프로필(`-EcoR10EcoProfile=ecological_pyramid.json` / `ecological_longterm.json`) 모두 7,200초에서 `84→139~156`마리로 초식·잡식 수용량 및 `mink` 피식 손실(`3→0`)은 크게 개선되었으나, `mink`·`golden_eagle`·`wolf`·`leopard` 4종 소멸(`12/16`종 생존)이 반복되었습니다. 이는 RL 경계(`species.txt` `reach_m`/대사·두뇌 사냥 학습·소수 종 랜덤 성별) 영역에 해당합니다([7,200초 검증 기록](R10_ECOLOGICAL_BALANCE_PROFILE_20261203.md)).
 2. **체크포인트 바이너리 해시(`runtime_md5`)**: [AGENTS.md](../../../AGENTS.md) §14에 명시된 바와 같이 리빌드 또는 다른 PC 환경에서는 `runtime_md5`가 달라져 이전 체크포인트 자동 로드가 거부될 수 있습니다.
 3. **패키징/쿠킹 및 다중 플레이어 장기 평판**: 패키징/쿠킹 빌드 및 여러 플레이어 간 장시간 평판 비교는 이번 검증 범위에 포함되지 않았습니다.
 4. **R10↔일반 Play 분리**: R10(`206`관측/`24`행동)은 의도적으로 일반 Play M4/체크포인트/네트워크와 분리된 시연 경로를 유지합니다.
