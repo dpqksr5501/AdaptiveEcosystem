@@ -4,13 +4,14 @@ import time,json,re,traceback,math
 from pathlib import Path
 cmd=u.SystemLibrary.get_command_line()
 server="-RifleNetworkServer" in cmd
-saved_island = "-RifleSavedIsland" in cmd.split()
+expansion_island = "-RifleExpansionIsland" in cmd.split()
+saved_island = ("-RifleSavedIsland" in cmd.split()) or expansion_island
 shared_target = "-RifleSharedTarget" in cmd.split()
 rule_ambush = "-RifleRuleAmbush" in cmd.split()
 restore_checkpoint = "-RifleRestoreCheckpoint" in cmd.split()
 slot_match = re.search(r"-RifleCheckpointSlot=(\w+)", cmd)
 checkpoint_slot = slot_match[1] if slot_match else None
-map_name = "LV_JYU_IslandEcosystemRefreshed" if saved_island else "1102_Integration_JWJ"
+map_name = "LV_IslandExpansion_WP" if expansion_island else ("LV_JYU_IslandEcosystemRefreshed" if saved_island else "1102_Integration_JWJ")
 name=("RestoredServer" if restore_checkpoint else "Server") if server else re.search(r"-RifleNetworkClient=(\w+)",cmd).group(1)
 tag=re.search(r"-RifleEvidenceTag=(\w+)",cmd)
 out=Path(u.Paths.convert_relative_path_to_full(u.Paths.project_saved_dir()))/"RifleValidation"/(tag.group(1) if tag else "Network");out.mkdir(parents=True,exist_ok=True)

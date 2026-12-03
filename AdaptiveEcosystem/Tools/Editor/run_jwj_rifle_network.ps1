@@ -1,11 +1,13 @@
 param([string]$EngineRoot='C:/Program Files/Epic Games/UE_5.8', [ValidatePattern('^[A-Za-z0-9_]+$')][string]$EvidenceTag='Network',
-    [switch]$SavedIsland, [switch]$SharedTarget, [switch]$CheckpointRoundTrip, [switch]$RuleAmbush,
+    [switch]$SavedIsland, [switch]$ExpansionIsland, [switch]$SharedTarget, [switch]$CheckpointRoundTrip, [switch]$RuleAmbush,
     [switch]$FaunaBreedingOpportunity)
 $ErrorActionPreference='Stop'
-if($SharedTarget -and !$SavedIsland){throw 'SharedTarget requires the saved island fixture'}
+if($SavedIsland -and $ExpansionIsland){throw 'Choose either SavedIsland or ExpansionIsland'}
+$isIsland=$SavedIsland -or $ExpansionIsland
+if($SharedTarget -and !$isIsland){throw 'SharedTarget requires an island fixture'}
 if($CheckpointRoundTrip -and !$SharedTarget){throw 'CheckpointRoundTrip requires SharedTarget'}
 if($FaunaBreedingOpportunity -and !$CheckpointRoundTrip){throw 'FaunaBreedingOpportunity requires the island checkpoint round trip'}
-if($RuleAmbush -and (!$SavedIsland -or $SharedTarget)){throw 'RuleAmbush requires SavedIsland without SharedTarget'}
+if($RuleAmbush -and (!$isIsland -or $SharedTarget)){throw 'RuleAmbush requires an island fixture without SharedTarget'}
 $rifleRoot=(Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $rifleOut=Join-Path $rifleRoot "Saved/RifleValidation/$EvidenceTag"
 $rifleCheckpointSlot="NetworkHunt_$EvidenceTag"
@@ -13,7 +15,7 @@ $rifleCheckpoint=Join-Path $rifleRoot "Saved/Ecosystem/$rifleCheckpointSlot.eco"
 if($CheckpointRoundTrip -and ($rifleCheckpointSlot.Length -gt 48 -or (Test-Path -LiteralPath $rifleCheckpoint))){
  throw 'Use a fresh checkpoint tag with at most 36 characters'
 }
-if($SavedIsland -and (Test-Path -LiteralPath $rifleOut)){throw 'Use a fresh evidence tag for the saved island fixture'}
+if($isIsland -and (Test-Path -LiteralPath $rifleOut)){throw 'Use a fresh evidence tag for the island fixture'}
 New-Item -ItemType Directory -Force $rifleOut | Out-Null
 if(Get-Process UnrealEditor,UnrealEditor-Cmd,UnrealBuildTool,dotnet,MSBuild,ShaderCompileWorker,LiveCodingConsole -ErrorAction SilentlyContinue){throw 'Engine/build busy; nothing stopped'}
 # Remove only the previous fixture coordination markers.
@@ -22,8 +24,8 @@ foreach($marker in 'Session.json','A_Pawn.json','B_Pawn.json'){
 }
 function Start-RiflePeer([string]$Exe,[string]$Destination,[string]$Name,[string[]]$Options){
  $rifleArgs=@("$rifleRoot/AdaptiveEcosystem.uproject",$Destination,'-NullRHI','-nosteam','-unattended','-nop4','-nosplash','-EcoV3Seed=23','-EcoIntegrationExitAfter=150',"-RifleEvidenceTag=$EvidenceTag",'-ini:Engine:[ConsoleVariables]:eco.Senses.NoiseLog=1',"-ExecCmds=py $rifleRoot/Tools/Editor/verify_jwj_rifle_network.py","-abslog=$rifleOut/$Name.log")+$Options
- if($SavedIsland){
-  $rifleArgs=@($rifleArgs | Where-Object { $_ -ne '-EcoV3Seed=23' })+@('-EcoV3Seed=20000','-RifleSavedIsland','-EcoV3AutoAdapt=0','-EcoTraitAudit')
+ if($isIsland){
+  $rifleArgs=@($rifleArgs | Where-Object { $_ -ne '-EcoV3Seed=23' })+@('-EcoV3Seed=20000',$(if($ExpansionIsland){'-RifleExpansionIsland'}else{'-RifleSavedIsland'}),'-EcoV3AutoAdapt=0','-EcoTraitAudit')
  }
  if($SharedTarget){$rifleArgs+='-RifleSharedTarget'}
  if($RuleAmbush){
@@ -36,7 +38,7 @@ function Start-RiflePeer([string]$Exe,[string]$Destination,[string]$Name,[string
  Start-Process (Join-Path $EngineRoot "Engine/Binaries/Win64/$Exe") -ArgumentList ($rifleQuoted -join ' ') -WindowStyle Hidden -PassThru -WorkingDirectory $rifleRoot
 }
 $rifleStart=Get-Date
-$rifleMap=if($SavedIsland){'/Game/JYU/Maps/LV_JYU_IslandEcosystemRefreshed'}else{'/Game/JWJ/1102_Integration_JWJ?game=/Game/JWJ/Gameplay/BP_EcoGameMode_Common.BP_EcoGameMode_Common_C'}
+$rifleMap=if($ExpansionIsland){'/Game/Map/LV_IslandExpansion_WP'}elseif($SavedIsland){'/Game/JYU/Maps/LV_JYU_IslandEcosystemRefreshed'}else{'/Game/JWJ/1102_Integration_JWJ?game=/Game/JWJ/Gameplay/BP_EcoGameMode_Common.BP_EcoGameMode_Common_C'}
 function Wait-RifleAuthority($Process,[string]$LogName,[string]$Marker){
  $rifleDeadline=(Get-Date).AddSeconds(80)
  while($true){
@@ -66,7 +68,7 @@ function Confirm-RiflePeer($riflePeer){
 }
 Confirm-RiflePeer @{Name='A';P=$rifleA}
 if(!$SharedTarget){Confirm-RiflePeer @{Name='B';P=$rifleB}}
-if($SavedIsland -and !$RuleAmbush -and !$rifleFailures.Count -and !$rifleServer.HasExited){
+if($isIsland -and !$RuleAmbush -and !$rifleFailures.Count -and !$rifleServer.HasExited){
  $rifleLate=Start-RiflePeer 'UnrealEditor.exe' '127.0.0.1:7793?EcoProtocol=5?Name=RifleA' 'Late' @('-game','-RifleNetworkClient=Late')
  Confirm-RiflePeer @{Name='Late';P=$rifleLate}
 }
@@ -132,6 +134,7 @@ if($CheckpointRoundTrip){
  $rifleChecker=Join-Path $PSScriptRoot 'check_island_checkpoint_receipts.py'
  $rifleRuntime=Join-Path $rifleRoot 'Binaries/Win64/UnrealEditor-AdaptiveEcosystem.dll'
  $rifleRule=@(if($FaunaBreedingOpportunity){'--fauna-breeding-rule'})
+ if($ExpansionIsland){$rifleRule+=@('--map','/Game/Map/LV_IslandExpansion_WP')}
  $rifleValidated=python -B $rifleChecker $rifleCheckpoint $rifleRuntime "$rifleOut/Checkpoint.json" "$rifleOut/RestoredCheckpoint.json" `
     "$rifleOut/Server.log" "$rifleOut/RestoredServer.log" --network-hunt @rifleRule
  if($LASTEXITCODE -ne 0){throw 'Network hunt checkpoint receipts did not match'}

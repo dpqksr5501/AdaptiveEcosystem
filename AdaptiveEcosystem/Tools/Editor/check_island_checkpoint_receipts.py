@@ -10,7 +10,7 @@ import struct
 import zlib
 
 
-def read_checkpoint(path, runtime, versions=(16,), *, rule_suffix=""):
+def read_checkpoint(path, runtime, versions=(16,), *, rule_suffix="", expected_map="/Game/JYU/Maps/LV_JYU_IslandEcosystemRefreshed"):
     data = path.read_bytes()
     if len(data) < 16:
         raise ValueError(f"Truncated island checkpoint: {path}")
@@ -29,7 +29,7 @@ def read_checkpoint(path, runtime, versions=(16,), *, rule_suffix=""):
         strings.append(data[offset:offset + length - 1].decode("ascii"))
         offset += length
     map_name, recorded_runtime = strings
-    if map_name != "/Game/JYU/Maps/LV_JYU_IslandEcosystemRefreshed":
+    if map_name != expected_map:
         raise ValueError(f"Unexpected map: {map_name}")
     with runtime.open("rb") as binary:
         runtime_hash = hashlib.file_digest(binary, "md5").hexdigest()
@@ -454,6 +454,7 @@ def main():
     parser.add_argument("--wolf-birth-rule", action="store_true", help="Require restore and rejection checks for the Native wolf birth rule")
     parser.add_argument("--fauna-breeding-rule", action="store_true", help="Require the rule in a dedicated hunt checkpoint")
     parser.add_argument("--require-client-visual", action="store_true", help="Require a connected client to see the resumed hatch")
+    parser.add_argument("--map", default="/Game/JYU/Maps/LV_JYU_IslandEcosystemRefreshed", help="Expected map package name")
     args = parser.parse_args()
     if args.fauna_breeding_rule and not (args.network_hunt or args.wolf_provisioning or args.wolf_birth_fork or args.wolf_descendant):
         parser.error("--fauna-breeding-rule requires a network hunt or Native wolf checkpoint")
@@ -475,7 +476,7 @@ def main():
         suffix += "+NativeWolfBirthAfterSeparation"
     saved_report = json.loads(args.save_report.read_text(encoding="utf-8-sig"))
     suffix += trait_rule_suffix(saved_report)
-    header = read_checkpoint(args.checkpoint, args.runtime, versions, rule_suffix=suffix)
+    header = read_checkpoint(args.checkpoint, args.runtime, versions, rule_suffix=suffix, expected_map=args.map)
     if args.wolf_birth_fork:
         print(json.dumps(check_wolf_birth_fork(args, header, slot), indent=2))
         return

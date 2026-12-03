@@ -14,7 +14,7 @@ def read(name):return json.loads((folder/name).read_text(encoding='utf-8-sig'))
 server=read('Server_Runtime.json')
 if server['result']!='FINISHED':raise RuntimeError('Completed authority observer required')
 origins={f['region']:(f['actor_location'],f['net_cull_distance_squared']) for f in server['samples'][0]['fields']}
-island = server.get('map') == 'LV_JYU_IslandEcosystemRefreshed'
+island = server.get('map') in ('LV_JYU_IslandEcosystemRefreshed', 'LV_IslandExpansion_WP')
 expected_fields = 4 if island or any(r.startswith('JWJ_') for r in origins) else 3
 if len(origins)!=expected_fields:raise RuntimeError(f'{expected_fields} authority field origins required')
 result=dict(grace_seconds=3,clients=[],passed=True,scope='Food patch delivery/anchors only; life/three-region camera circuit not evaluated' if food_patch_check else 'Legacy vegetation/life/camera circuit')

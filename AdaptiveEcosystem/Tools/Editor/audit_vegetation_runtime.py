@@ -45,11 +45,12 @@ map_paths = {
     'LV_JYU_HerdMigration': '/Game/JYU/Maps/LV_JYU_HerdMigration',
     'LV_JYU_Ecosystem': '/Game/JYU/Maps/LV_JYU_Ecosystem',
     'LV_JYU_IslandEcosystemRefreshed': '/Game/JYU/Maps/LV_JYU_IslandEcosystemRefreshed',
+    'LV_IslandExpansion_WP': '/Game/Map/LV_IslandExpansion_WP',
     '1102_Integration_JWJ': '/Game/JWJ/1102_Integration_JWJ',
 }
 if map_name not in map_paths or not re.fullmatch(r'[A-Za-z0-9_]+',folder):raise RuntimeError('Approved map/output folder required')
 jwj = map_name == '1102_Integration_JWJ'
-island = map_name == 'LV_JYU_IslandEcosystemRefreshed'
+island = map_name in ('LV_JYU_IslandEcosystemRefreshed', 'LV_IslandExpansion_WP')
 all_island_social = '-vegetationallislandsocial' in cmd.lower().split()
 late_join_social = '-vegetationlatejoinsocial' in cmd.lower().split()
 watch_fauna_alarms = '-vegetationwatchfaunaalarms' in cmd.lower().split()

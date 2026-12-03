@@ -1,6 +1,6 @@
 # Dedicated authority + two successive late joins. All exits are normal timed exits.
 param([string]$EngineRoot='C:/Program Files/Epic Games/UE_5.8',
-    [ValidateSet('/Game/JYU/Maps/LV_JYU_HerdMigration','/Game/JYU/Maps/LV_JYU_Ecosystem','/Game/JWJ/1102_Integration_JWJ','/Game/JYU/Maps/LV_JYU_IslandEcosystemRefreshed')][string]$Map='/Game/JYU/Maps/LV_JYU_HerdMigration',
+    [ValidateSet('/Game/JYU/Maps/LV_JYU_HerdMigration','/Game/JYU/Maps/LV_JYU_Ecosystem','/Game/JWJ/1102_Integration_JWJ','/Game/JYU/Maps/LV_JYU_IslandEcosystemRefreshed','/Game/Map/LV_IslandExpansion_WP')][string]$Map='/Game/JYU/Maps/LV_JYU_HerdMigration',
     [switch]$AuthoredWeather,[ValidatePattern('^[A-Za-z0-9_]+$')][string]$AuditFolder='Vegetation_20261023',
     [double]$Duration=125,[double]$ExitAfter=180,
     [int]$Seed=23,
@@ -43,7 +43,7 @@ $taskStarted=[DateTime]::UtcNow
 $taskServerLog=Join-Path $taskOut 'Server.log'
 $taskMode=if($AuthoredWeather){'-VegetationAuthored'}else{'-EcoVegetation'}
 $taskMapName=($Map -split '/')[-1]
-$taskIsland=$taskMapName -eq 'LV_JYU_IslandEcosystemRefreshed'
+$taskIsland=$taskMapName -in @('LV_JYU_IslandEcosystemRefreshed','LV_IslandExpansion_WP')
 if(($AllIslandSocial -or $LateJoinSocial) -and (!$taskIsland -or !$OverlapClients -or $FaunaExperienceMode -ne 2)){
     throw 'Island social observation requires the saved island, apply mode and overlapping peers'
 }
