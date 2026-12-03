@@ -74,6 +74,10 @@ private:
 	void HandleKeys();
 	void UpdateCamera(float DeltaTime);
 	void TickCapture(float DeltaTime);
+	void ApplyEnv(const FString& Name, const TCHAR* Why);   // 환경 바꾸기 (먹이 층 · 날씨 · 사냥꾼 상한)
+	void SenseEnv();                                        // 감지기: 세계를 읽어 환경을 판정, 이어지면 SwapBrains
+	void SwapBrains(const FString& Set);                    // 두뇌 묶음 바꿔 끼우기 (Saved/R10Demo/env/<환경>)
+	void WriteCaptureRow();
 	void DrawOverlay(UCanvas* Canvas, APlayerController* PC);
 	void HideOthers();
 	void Teardown(bool bRestoreView);

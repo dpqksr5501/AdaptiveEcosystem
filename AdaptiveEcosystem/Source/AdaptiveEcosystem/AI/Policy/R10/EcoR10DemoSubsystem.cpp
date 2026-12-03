@@ -70,6 +70,9 @@ namespace EcoR10DemoImpl
 	static TAutoConsoleVariable<FString> CVarOnlyMap(TEXT("eco.R10Demo.OnlyMap"), TEXT(""),
 		TEXT("R10 데모를 콘솔 값(eco.R10Demo 1)으로 켰을 때 이 맵들(패키지 경로 또는 짧은 이름, 쉼표)에서만 Play 때 켬. 비면 모든 맵. 명령줄·Play 중 직접 친 값은 거르지 않음."),
 		ECVF_Default);
+	static TAutoConsoleVariable<FString> CVarEnv(TEXT("eco.R10Demo.Env"), TEXT(""),
+		TEXT("R10 데모 환경 바꾸기 (시험용, 값이 바뀔 때 한 번): normal · drought(가뭄: 먹이 × 0.2) · winter(겨울: 눈 · 먹이 × 0.35) · hunters(사냥꾼 × 3 — -EcoR10EnvDemo 로 시작했을 때만) · deforest(덤불 · 나무 그늘 · 은신처 0) · plenty(풍년: 먹이 × 3) · peace(사냥꾼 사라짐)."),
+		ECVF_Default);
 	static TAutoConsoleVariable<int32> CVarHide(TEXT("eco.R10Demo.HideOthers"), 1,
 		TEXT("R10 데모 동안 맵의 다른 동물 표현 액터를 보이지 않게 (그쪽 시뮬레이션은 그대로)."), ECVF_Default);
 
@@ -114,6 +117,24 @@ namespace EcoR10DemoImpl
 			}
 		}
 		return nullptr;
+	}
+
+	/** 환경 이름 (herbivore_rl/r10/envs.py 와 같음) → 화면 글. */
+	const TCHAR* EnvKo(const FString& Env)
+	{
+		if (Env == TEXT("drought")) return TEXT("가뭄 (먹이 20 %)");
+		if (Env == TEXT("winter")) return TEXT("겨울 (눈 · 먹이 35 %)");
+		if (Env == TEXT("hunters")) return TEXT("사냥꾼 3 배");
+		if (Env == TEXT("deforest")) return TEXT("숲이 사라짐 (숨을 곳 없음)");
+		if (Env == TEXT("plenty")) return TEXT("풍년 (먹이 3 배)");
+		if (Env == TEXT("peace")) return TEXT("사냥꾼 사라짐");
+		return TEXT("평소");
+	}
+
+	bool IsEnvName(const FString& Env)
+	{
+		return Env == TEXT("normal") || Env == TEXT("drought") || Env == TEXT("winter") || Env == TEXT("hunters") || Env == TEXT("deforest")
+			|| Env == TEXT("plenty") || Env == TEXT("peace");
 	}
 
 	const TCHAR* ActionName(int32 A)
@@ -192,11 +213,22 @@ struct FEcoR10DemoState
 	FString CaptureDir;
 	float CaptureFps = 10.0f, CaptureSeconds = 0.0f;
 	float ExitAfter = 0.0f;
+	double ExitAtSim = 0.0;   // -EcoR10ExitAtSim=<시뮬 초> : 그 시뮬 시각에 끝냄 (실제 초가 아니라 — 판끼리 같은 길이로 견줄 때)
 	float CamCycle = 0.0f;
 	FString CamSpeciesId;   // -EcoR10CamSpecies=<종> : 처음 따라갈 종 (촬영용)
 	bool bCamBySize = false; // -EcoR10CamBySize : 카메라 거리 · 높이를 따라가는 몸 크기(반지름)에 맞춤 (쥐 · 물고기도 보이게)
 	bool bCamGaitView = false;
 	bool bTraceCameraPose = false;
+	bool bCamHungry = false; // -EcoR10CamHungry : 녹화를 시작할 때 따라갈 종에서 기운이 가장 낮은 개체로 바꿈 (촬영용)
+	bool bCamActive = false; // -EcoR10CamActive : 종을 바꿀 때 그 종에서 지금 가장 빨리 움직이는 개체를 따라감 (촬영용)
+	// 환경 바뀜 · 두뇌 바꿔 끼우기 (11-30 적응 시연 — 환경 이름 · 값은 herbivore_rl/r10/envs.py 와 같음)
+	bool bEnvDemo = false;      // -EcoR10EnvDemo (또는 -EcoR10EnvAt=) : 사냥꾼 종 칸을 3 배로 잡아 둠 (상한은 평소 그대로 — 'hunters' 때 채움)
+	bool bAdapt = true;         // -EcoR10Adapt=0 : 환경이 바뀐 걸 알아채도 두뇌를 그대로 둠 (비교 판)
+	TArray<TPair<double, FString>> EnvAt;   // -EcoR10EnvAt=<시뮬 초>,<환경>[;<시뮬 초>,<환경>...] : 그 시뮬 시각마다 환경을 바꿈 (재기 · 촬영)
+	int32 EnvAtNext = 0;
+	double CaptureAtSim = -1.0;   // -EcoR10CaptureAtSim=<시뮬 초> : 녹화를 그 시뮬 시각에 시작 (두 판의 프레임을 같은 시각에 맞춤)
+	int64 CamUidWant = 0;         // -EcoR10CamUid=<uid> : 이 개체를 따라감 (녹화 전부터 — 카메라가 미리 가 있게)
+	bool bHungryPicked = false;
 
 	enum class EPhase : uint8 { Off, Waiting, Running, Failed };
 	EPhase Phase = EPhase::Off;
@@ -222,11 +254,37 @@ struct FEcoR10DemoState
 	std::vector<double> PX, PY, PZ, PHx, PHy, PDisplayZ;
 	std::vector<int64_t> PUid;
 	std::vector<uint8_t> PAlive, PAirborne, PSwimming;
+	std::vector<double> PE;       // 앞 결정의 기운 (녹화 기록: 지금 먹는 중 = 기운이 오른 개체)
 	double Acc = 0.0;
 	int64 Decisions = 0;
 	double RunningSince = 0.0;
 	double NextLogAt = 30.0;
 	FString MapLine, BrainLine, BodyLine;
+
+	// 환경 · 감지기 · 두뇌 묶음 (적응 시연)
+	FString EnvNow = TEXT("normal");      // 세계에 걸린 환경
+	FString EnvCVarSeen;                  // eco.R10Demo.Env 마지막으로 본 값
+	FString Sensed = TEXT("normal");      // 감지기가 세계(먹이 용량 · 산 사냥꾼 · 눈)를 보고 읽은 환경
+	int32 SensedFor = 0;                  // 같은 값이 이어진 결정 수
+	FString BrainSet = TEXT("normal");    // 지금 끼운 두뇌 묶음 (normal = S.Dir, 그 밖 = S.Dir/env/<이름>)
+	double EnvChangedAtS = -1.0, SwapAtS = -1.0;   // 시뮬 초
+	FString Notice;
+	double NoticeUntil = 0.0;             // 화면 시각
+	TArray<FString> SwapSpecies;
+	FDateTime BrainStamp;                 // 지금 끼운 환경 두뇌 파일 가운데 가장 새 시각 (폴더 감시: 더 새 파일이 오면 다시 끼움)
+	double NextWatchAt = 0.0;             // 화면 시각
+	int32 SwapCount = 0;
+	std::vector<EcoR10::FBrain> BaseBrains;           // 평소 두뇌 (되돌릴 때 · 환경 두뇌가 없는 종)
+	std::vector<uint8_t> BaseHas;
+	std::vector<float> BaseCap, BaseRegen, BaseDry;   // 처음 먹이 층 (가뭄 · 겨울을 걷을 때)
+	double BaseCapSum = 0.0;
+	double BaseRain = 0.0, BaseSnow = 0.0, BaseTemp = 0.5;
+	std::vector<int> BaseCapOf;                        // 평소 종마다 상한
+	std::vector<uint8_t> IsHunter;                     // 고기를 먹고 물 수 있는 몸 (envs.py is_hunter)
+	double FoodRatio = 1.0, HunterRatio = 1.0;         // 감지기가 읽은 값 (화면 · 기록)
+	std::vector<double> BaseCover;                     // 처음 덤불 · 그늘 층 (숲이 사라짐을 걷을 때)
+	std::vector<uint8_t> BaseShelter, BaseCanopy;
+	double BaseCoverSum = 0.0, CoverRatio = 1.0;
 
 	// 집계 (종별)
 	TArray<int32> Births, Bites, DeathBy[4];   // 원인 1 물림 · 2 굶음 · 3 물·숨 · 0 그 밖 (코어 Cause 번호 — EcoR10Core.h)
@@ -257,6 +315,13 @@ struct FEcoR10DemoState
 	bool bCaptureDone = false;
 	int32 QuitCountdown = -1;
 	bool bShaderWaitLogged = false;
+	// 녹화 기록: 녹화 폴더의 frames.csv 에 프레임마다 따라가는 개체의 행동 · 기운 · 사건 (영상 자막용, 화면 · 세계에는 영향 없음)
+	FString CaptureCsv;
+	TArray<int64> DiagUid;      // 녹화 점검: 종마다 한 마리 — 뼈 자세가 프레임마다 바뀌는지 센다
+	TArray<double> DiagSig;
+	TArray<int32> DiagChg, DiagMov;
+	int32 SubjAct = -1, SubjEat = 0, SubjBit = 0, SubjGotBit = 0, SubjDied = 0;   // 앞 프레임 뒤로 · SubjDied = 죽음 원인(ECause)
+	int32 SubjOther = -1;   // 그 사건의 상대 종 번호 (물린 쪽 · 문 쪽 · 죽인 쪽)
 
 	FDelegateHandle DrawHandle;
 	FDelegateHandle PreActorTickHandle;
@@ -341,7 +406,7 @@ static void ResolveR10DemoSettings(FEcoR10DemoState& S)
 	S.Seed = static_cast<uint64>(FMath::Max(Seed, 0));
 	FString At;
 	S.bHasAt = false;
-	if (FParse::Value(Cmd, TEXT("-EcoR10DemoAt="), At))
+	if (FParse::Value(Cmd, TEXT("-EcoR10DemoAt="), At, /*bShouldStopOnSeparator*/ false))   // 'x,y' — 쉼표에서 끊지 않게 (11-30 고침)
 	{
 		TArray<FString> P;
 		At.ParseIntoArray(P, TEXT(","), true);
@@ -370,6 +435,7 @@ static void ResolveR10DemoSettings(FEcoR10DemoState& S)
 		}
 	}
 	FParse::Value(Cmd, TEXT("-EcoR10ExitAfter="), S.ExitAfter);
+	FParse::Value(Cmd, TEXT("-EcoR10ExitAtSim="), S.ExitAtSim);
 	FParse::Value(Cmd, TEXT("-EcoR10CamCycle="), S.CamCycle);
 	// 촬영용: 글 끄기 · 카메라 거리 · 처음 따라갈 종 (H · - = · N/P 키와 같은 일)
 	if (FParse::Param(Cmd, TEXT("EcoR10NoText")))
@@ -385,6 +451,34 @@ static void ResolveR10DemoSettings(FEcoR10DemoState& S)
 	S.bCamBySize = FParse::Param(Cmd, TEXT("EcoR10CamBySize"));
 	S.bCamGaitView = FParse::Param(Cmd, TEXT("EcoR10CamGaitView"));
 	S.bTraceCameraPose = FParse::Param(Cmd, TEXT("EcoR10TraceCameraPose"));
+	S.bCamHungry = FParse::Param(Cmd, TEXT("EcoR10CamHungry"));
+	S.bCamActive = FParse::Param(Cmd, TEXT("EcoR10CamActive"));
+	S.bEnvDemo = FParse::Param(Cmd, TEXT("EcoR10EnvDemo"));
+	FString EnvAt;
+	S.EnvAt.Reset();
+	if (FParse::Value(Cmd, TEXT("-EcoR10EnvAt="), EnvAt, /*bShouldStopOnSeparator*/ false))
+	{
+		TArray<FString> Items;
+		EnvAt.TrimStartAndEnd().ParseIntoArray(Items, TEXT(";"), true);
+		for (const FString& It : Items)
+		{
+			TArray<FString> P;
+			It.TrimStartAndEnd().ParseIntoArray(P, TEXT(","), true);
+			if (P.Num() == 2 && IsEnvName(P[1].TrimStartAndEnd().ToLower()))
+			{
+				S.EnvAt.Add(TPair<double, FString>(FMath::Max(0.0, FCString::Atod(*P[0])), P[1].TrimStartAndEnd().ToLower()));
+				S.bEnvDemo = true;
+			}
+		}
+		S.EnvAt.Sort([](const TPair<double, FString>& A, const TPair<double, FString>& B) { return A.Key < B.Key; });
+	}
+	FParse::Value(Cmd, TEXT("-EcoR10CaptureAtSim="), S.CaptureAtSim);
+	FParse::Value(Cmd, TEXT("-EcoR10CamUid="), S.CamUidWant);
+	int32 Adapt = 1;
+	if (FParse::Value(Cmd, TEXT("-EcoR10Adapt="), Adapt))
+	{
+		S.bAdapt = Adapt != 0;
+	}
 }
 
 static void TraceR10CameraPose(FEcoR10DemoState& S, double Now)
@@ -463,6 +557,12 @@ static bool R10MapAllowed(const FString& OnlyMap, const UWorld* W)
 
 static void ApplyR10MapFilter(FEcoR10DemoState& S, const UWorld* W)
 {
+	// 엔진 맵(/Engine/Maps/Entry 등)에서는 켜지 않음 — 창 없는 녹화가 빈 맵으로 시작해 모듈을 먼저 올린 뒤 섬 맵을 여는 길
+	if (S.bWanted && W && W->GetPackage() && W->GetPackage()->GetName().StartsWith(TEXT("/Engine/")))
+	{
+		S.bWanted = false;
+		return;
+	}
 	if (S.bWanted && !S.bFromCmd && !R10MapAllowed(S.OnlyMap, W))
 	{
 		S.bWanted = false;
@@ -604,7 +704,7 @@ void UEcoR10DemoSubsystem::Fail(const FString& Why)
 	State->Phase = FEcoR10DemoState::EPhase::Failed;
 	State->Why = Why;
 	UE_LOG(LogEcoR10Demo, Error, TEXT("[EcoR10Demo] 실패 — %s"), *Why);
-	if (State->ExitAfter > 0.0f || !State->CaptureDir.IsEmpty())
+	if (State->ExitAfter > 0.0f || State->ExitAtSim > 0.0 || !State->CaptureDir.IsEmpty())
 	{
 		FPlatformMisc::RequestExit(false, TEXT("EcoR10Demo"));
 	}
@@ -752,6 +852,12 @@ bool UEcoR10DemoSubsystem::LoadInputs(FString& OutError)
 		}
 		S.BrainBySpecies[static_cast<size_t>(k)] = &S.Brains[static_cast<size_t>(k)];
 		Have.Add(Id);
+	}
+	S.BaseBrains = S.Brains;
+	S.BaseHas.assign(static_cast<size_t>(NS), 0);
+	for (int32 k = 0; k < NS; ++k)
+	{
+		S.BaseHas[static_cast<size_t>(k)] = S.BrainBySpecies[static_cast<size_t>(k)] ? 1 : 0;
 	}
 	S.BrainLine = FString::Printf(TEXT("배운 두뇌 %d 종 [%s] · 규칙 두뇌 %d 종 [%s]"), Have.Num(), *FString::Join(Have, TEXT(" ")), Rule.Num(),
 								  *FString::Join(Rule, TEXT(" ")));
@@ -1225,12 +1331,15 @@ bool UEcoR10DemoSubsystem::ScanAndBuild(FString& OutError, bool bLastTry)
 	Cfg.Seed = S.Seed;
 	Cfg.Respawn = S.bRespawn;
 	UE_LOG(LogEcoR10Demo, Log, TEXT("[EcoR10Demo] Automatic replacement: %s"), S.bRespawn ? TEXT("on") : TEXT("off"));
+	S.IsHunter.assign(S.Species.size(), 0);
 	for (int32 k = 0; k < static_cast<int32>(S.Species.size()); ++k)
 	{
+		const EcoR10::FSpecies& Sp = S.Species[static_cast<size_t>(k)];
+		S.IsHunter[static_cast<size_t>(k)] = (Sp.Diet[EcoR10::kDietMeat] > 0.0 && Sp.KillMassRatio > 0.0) ? 1 : 0;
 		EcoR10::FRosterEntry E;
 		E.Species = k;
 		E.Start = S.Start;
-		E.Cap = S.Cap;
+		E.Cap = (S.bEnvDemo && S.IsHunter[static_cast<size_t>(k)]) ? S.Cap * 3 : S.Cap;   // 'hunters' 때 채울 칸 (상한은 아래에서 평소로)
 		Cfg.Roster.push_back(E);
 	}
 	if (!S.World.Init(Cfg, &Err))
@@ -1238,6 +1347,34 @@ bool UEcoR10DemoSubsystem::ScanAndBuild(FString& OutError, bool bLastTry)
 		OutError = FString::Printf(TEXT("R10 세계 시작 실패: %s"), UTF8_TO_TCHAR(Err.c_str()));
 		return false;
 	}
+	// 환경 바뀜의 바탕 (평소 상한 · 처음 먹이 층 · 날씨)
+	S.BaseCapOf.assign(S.Species.size(), S.Cap);
+	S.World.CapOf = S.BaseCapOf;
+	S.BaseCap = S.World.GCap;
+	S.BaseRegen = S.World.GRegen;
+	S.BaseDry = S.World.GDry;
+	S.BaseCapSum = 0.0;
+	for (float C : S.BaseCap)
+	{
+		S.BaseCapSum += C;
+	}
+	S.BaseCover = S.World.GCover;
+	S.BaseShelter = S.World.GShelter;
+	S.BaseCanopy = S.World.GCanopy;
+	S.BaseCoverSum = 0.0;
+	for (double C : S.BaseCover)
+	{
+		S.BaseCoverSum += C;
+	}
+	S.CoverRatio = 1.0;
+	S.BaseRain = S.World.Rain;
+	S.BaseSnow = S.World.Snow;
+	S.BaseTemp = S.World.Temp;
+	S.EnvNow = S.Sensed = S.BrainSet = TEXT("normal");
+	S.SensedFor = 0;
+	S.EnvChangedAtS = S.SwapAtS = -1.0;
+	S.EnvAtNext = 0;
+	S.FoodRatio = S.HunterRatio = 1.0;
 	const int32 NSlot = S.World.NumSlots();
 	S.Obs.assign(static_cast<size_t>(NSlot) * EcoR10::kObsDim, 0.0f);
 	S.Actions.assign(static_cast<size_t>(NSlot), EcoR10::ActWatch);
@@ -1302,10 +1439,17 @@ void UEcoR10DemoSubsystem::StepSim()
 	S.PAirborne = Wd.Airborne;
 	S.PSwimming = Wd.Swimming;
 	for (int32 i = 0; i < Wd.NumSlots(); ++i) { S.PDisplayZ[static_cast<size_t>(i)] = Wd.DisplayZ(i); }
+	S.PE = Wd.E;
 	Wd.Observe(S.Obs);
 	EcoR10::DecideActions(Wd, S.BrainBySpecies, S.Obs, S.Seed, Wd.Decisions, S.Actions);   // 결정 번호 = 코어 Decisions (개체마다 시드 U)
 	Wd.Step(S.Actions.data());
 	++S.Decisions;
+	while (S.EnvAtNext < S.EnvAt.Num() && S.Decisions * EcoR10DemoImpl::kDecisionS >= S.EnvAt[S.EnvAtNext].Key)
+	{
+		ApplyEnv(S.EnvAt[S.EnvAtNext].Value, TEXT("-EcoR10EnvAt"));
+		++S.EnvAtNext;
+	}
+	SenseEnv();
 	const double Now = GetWorld()->GetTimeSeconds();
 	const int32 NS = static_cast<int32>(S.Species.size());
 	for (const EcoR10::FEvent& E : Wd.Events)
@@ -1352,6 +1496,53 @@ void UEcoR10DemoSubsystem::StepSim()
 			if (FEcoR10Body* B = S.Bodies.Find(E.UidA > 0 ? E.UidA : Wd.Uid[static_cast<size_t>(A)]))
 			{
 				B->AttackUntil = Now + 0.6;
+			}
+		}
+	}
+	// 녹화 기록: 따라가는 개체가 이 걸음에 한 일 (다음 녹화 프레임에 frames.csv 로 나감)
+	if (!S.CaptureCsv.IsEmpty() && S.CamUid > 0)
+	{
+		for (int32 i = 0; i < Wd.NumSlots(); ++i)
+		{
+			if (Wd.Alive[static_cast<size_t>(i)] && Wd.Uid[static_cast<size_t>(i)] == S.CamUid)
+			{
+				S.SubjAct = Wd.Action[static_cast<size_t>(i)];
+				S.SubjEat += S.SubjAct == EcoR10::ActEat ? 1 : 0;
+				break;
+			}
+		}
+		const auto UidOf = [&S, &Wd](int32 Slot, int64 Given, bool bBefore) -> int64
+		{
+			if (Given > 0)
+			{
+				return Given;
+			}
+			if (Slot < 0 || Slot >= Wd.NumSlots())
+			{
+				return 0;
+			}
+			return bBefore && S.PUid.size() > static_cast<size_t>(Slot) ? S.PUid[static_cast<size_t>(Slot)] : Wd.Uid[static_cast<size_t>(Slot)];
+		};
+		for (const EcoR10::FEvent& E : Wd.Events)
+		{
+			const auto SpOf = [&Wd](int32 Slot) { return Slot >= 0 && Slot < Wd.NumSlots() ? Wd.Sp[static_cast<size_t>(Slot)] : -1; };
+			if (E.Kind == EcoR10::EvBite)
+			{
+				if (UidOf(E.A, E.UidA, false) == S.CamUid)
+				{
+					++S.SubjBit;
+					S.SubjOther = SpOf(E.B);   // 물린 쪽
+				}
+				if (UidOf(E.B, E.UidB, false) == S.CamUid)
+				{
+					++S.SubjGotBit;
+					S.SubjOther = SpOf(E.A);   // 문 쪽
+				}
+			}
+			else if (E.Kind == EcoR10::EvDeath && UidOf(E.A, E.UidA, true) == S.CamUid)
+			{
+				S.SubjDied = FMath::Max(1, E.Cause);
+				S.SubjOther = SpOf(E.B);   // 죽인 쪽 (없으면 -1)
 			}
 		}
 	}
@@ -1478,6 +1669,18 @@ void UEcoR10DemoSubsystem::Tick(float DeltaTime)
 		}
 		return;
 	}
+	// 시험용 환경 바꾸기 (콘솔 eco.R10Demo.Env — 값이 바뀔 때 한 번; 실제 StepSim/SyncBodies는 HandlePreActorTick에서 실행)
+	{
+		const FString Cv = EcoR10DemoImpl::CVarEnv.GetValueOnGameThread().TrimStartAndEnd().ToLower();
+		if (Cv != S.EnvCVarSeen)
+		{
+			S.EnvCVarSeen = Cv;
+			if (!Cv.IsEmpty())
+			{
+				ApplyEnv(Cv, TEXT("콘솔 eco.R10Demo.Env"));
+			}
+		}
+	}
 	if (Now >= S.NextHideAt && EcoR10DemoImpl::CVarHide.GetValueOnGameThread() != 0)
 	{
 		HideOthers();
@@ -1492,6 +1695,11 @@ void UEcoR10DemoSubsystem::Tick(float DeltaTime)
 	UpdateCamera(DeltaTime);
 	if (S.bTraceCameraPose) { TraceR10CameraPose(S, Now); }
 	TickCapture(DeltaTime);
+	if (S.ExitAtSim > 0.0 && S.Decisions * EcoR10DemoImpl::kDecisionS >= S.ExitAtSim && S.QuitCountdown < 0)
+	{
+		LogSummary(TEXT("끝냄 (-EcoR10ExitAfter)"));   // 같은 꼬리표 (정리 도구가 이 줄을 찾음)
+		S.QuitCountdown = 3;
+	}
 	if (S.ExitAfter > 0.0f && Now - S.RunningSince >= S.ExitAfter && S.QuitCountdown < 0)
 	{
 		LogSummary(TEXT("끝냄 (-EcoR10ExitAfter)"));
@@ -1503,6 +1711,253 @@ void UEcoR10DemoSubsystem::Tick(float DeltaTime)
 		LogSummary(TEXT("30 초마다"));
 	}
 }
+
+// -----------------------------------------------------------------------------
+// 환경 바뀜 · 감지기 · 두뇌 바꿔 끼우기 (11-30 적응 시연)
+//   세계(코어) 규칙은 그대로 두고 먹이 층 · 날씨 · 사냥꾼 상한만 바꾼다(파이썬 r10/envs.py 와 같은 값). 감지기는 바꾼 값을 직접 보지 않고
+//   세계를 읽는다: 먹이 용량 합(처음 대비) · 산 사냥꾼 수(평소 상한 대비) · 눈. 같은 판정이 20 결정(약 5 초) 이어지면
+//   S.Dir/env/<환경>/<종>.r10brain 이 있는 종만 그 두뇌로 바꾸고, 없는 종은 평소 두뇌 그대로. Play 는 멈추지 않는다.
+// -----------------------------------------------------------------------------
+
+void UEcoR10DemoSubsystem::ApplyEnv(const FString& InName, const TCHAR* Why)
+{
+	FEcoR10DemoState& S = *State;
+	const FString Name = InName.TrimStartAndEnd().ToLower();
+	if (!EcoR10DemoImpl::IsEnvName(Name))
+	{
+		UE_LOG(LogEcoR10Demo, Warning, TEXT("[EcoR10Demo] 모르는 환경 '%s' (normal · drought · winter · hunters · deforest · plenty · peace)"), *Name);
+		return;
+	}
+	if (Name == S.EnvNow)
+	{
+		return;
+	}
+	if (Name == TEXT("hunters") && !S.bEnvDemo)
+	{
+		UE_LOG(LogEcoR10Demo, Warning, TEXT("[EcoR10Demo] 사냥꾼 늘리기는 -EcoR10EnvDemo 로 시작해야 함 (사냥꾼 칸을 미리 잡아 둠) — 그대로 둠"));
+		return;
+	}
+	EcoR10::FWorld& Wd = S.World;
+	LogSummary(*FString::Printf(TEXT("환경 바뀜 직전 (%s → %s)"), *S.EnvNow, *Name));
+	const float K = Name == TEXT("drought") ? 0.2f : Name == TEXT("winter") ? 0.35f : Name == TEXT("plenty") ? 3.0f : 1.0f;
+	for (size_t i = 0; i < Wd.GCap.size() && i < S.BaseCap.size(); ++i)
+	{
+		Wd.GCap[i] = S.BaseCap[i] * K;
+		Wd.GRegen[i] = S.BaseRegen[i] * K;
+		Wd.GDry[i] = S.BaseDry[i] * K;
+		Wd.GFood[i] = FMath::Min(Wd.GFood[i], static_cast<double>(Wd.GCap[i]));
+	}
+	// 숲이 사라짐: 덤불 · 나무 그늘(가림) · 은신처 · 나무 지붕(새 뜨고 앉기) 층을 0 으로, 다른 환경이면 처음대로 (envs.py NO_COVER)
+	const bool bNoCover = Name == TEXT("deforest");
+	if (Wd.GCover.size() == S.BaseCover.size() && Wd.GShelter.size() == S.BaseShelter.size() && Wd.GCanopy.size() == S.BaseCanopy.size())
+	{
+		for (size_t i = 0; i < Wd.GCover.size(); ++i)
+		{
+			Wd.GCover[i] = bNoCover ? 0.0 : S.BaseCover[i];
+		}
+		for (size_t i = 0; i < Wd.GShelter.size(); ++i)
+		{
+			Wd.GShelter[i] = bNoCover ? 0 : S.BaseShelter[i];
+		}
+		for (size_t i = 0; i < Wd.GCanopy.size(); ++i)
+		{
+			Wd.GCanopy[i] = bNoCover ? 0 : S.BaseCanopy[i];
+		}
+	}
+	if (Name == TEXT("winter"))
+	{
+		Wd.SetWeather(0.0, 1.0, 0.05);
+	}
+	else
+	{
+		Wd.SetWeather(S.BaseRain, S.BaseSnow, S.BaseTemp);
+	}
+	const int32 Mult = Name == TEXT("hunters") ? 3 : Name == TEXT("peace") ? 0 : 1;
+	int32 Added = 0, Removed = 0;
+	for (size_t k = 0; k < S.Species.size() && k < S.BaseCapOf.size(); ++k)
+	{
+		if (!S.IsHunter[k])
+		{
+			continue;
+		}
+		const int32 Cap = S.BaseCapOf[k] * Mult;
+		Wd.CapOf[k] = Cap;
+		if (Mult == 0)
+		{
+			// 사냥꾼 사라짐: 산 사냥꾼을 죽음(사건 · 사체) 없이 세계에서 걷음. 상한 0 이라 되살아나지 않고, 평소로 돌아오면 되살리기가 다시 채움
+			for (int32 i = 0; i < Wd.NumSlots(); ++i)
+			{
+				const size_t ii = static_cast<size_t>(i);
+				if (Wd.Sp[ii] == static_cast<int>(k) && Wd.Alive[ii])
+				{
+					Wd.Alive[ii] = 0;
+					Wd.Pregnant[ii] = 0;
+					Wd.Father.erase(i);
+					Wd.DeadWait[ii] = 0;
+					++Removed;
+				}
+			}
+			continue;
+		}
+		if (Mult <= 1)
+		{
+			continue;
+		}
+		int32 NAlive = 0;
+		for (int32 i = 0; i < Wd.NumSlots(); ++i)
+		{
+			NAlive += (Wd.Alive[static_cast<size_t>(i)] && Wd.Sp[static_cast<size_t>(i)] == static_cast<int>(k)) ? 1 : 0;
+		}
+		for (int32 i = 0; i < Wd.NumSlots() && NAlive < Cap; ++i)
+		{
+			const size_t ii = static_cast<size_t>(i);
+			if (Wd.Sp[ii] == static_cast<int>(k) && !Wd.Alive[ii] && Wd.DeadWait[ii] == 0 && Wd.Spawn(i, 0.7, false, 0.0, 0.0))
+			{
+				++NAlive;
+				++Added;
+			}
+		}
+	}
+	S.EnvNow = Name;
+	S.EnvChangedAtS = S.Decisions * EcoR10DemoImpl::kDecisionS;
+	UE_LOG(LogEcoR10Demo, Log, TEXT("[EcoR10Demo] 환경 바뀜 (%s): %s — 먹이 × %.2f · 눈 %s · 숨을 곳 %s · 사냥꾼 상한 × %d (새로 %d 마리 · 걷음 %d 마리) · 시뮬 %.0f 초"), Why,
+		   EcoR10DemoImpl::EnvKo(Name), K, Wd.Snow > 0.5 ? TEXT("옴") : TEXT("없음"), bNoCover ? TEXT("없앰") : TEXT("그대로"), Mult, Added, Removed, S.EnvChangedAtS);
+}
+
+void UEcoR10DemoSubsystem::SenseEnv()
+{
+	FEcoR10DemoState& S = *State;
+	if (S.Decisions % 4 != 0)
+	{
+		return;
+	}
+	const EcoR10::FWorld& Wd = S.World;
+	double CapSum = 0.0;
+	for (float C : Wd.GCap)
+	{
+		CapSum += C;
+	}
+	S.FoodRatio = S.BaseCapSum > 0.0 ? CapSum / S.BaseCapSum : 1.0;
+	int32 Hunters = 0, HunterBase = 0;
+	for (int32 i = 0; i < Wd.NumSlots(); ++i)
+	{
+		const int Sp = Wd.Sp[static_cast<size_t>(i)];
+		Hunters += (Wd.Alive[static_cast<size_t>(i)] && Sp >= 0 && Sp < static_cast<int>(S.IsHunter.size()) && S.IsHunter[static_cast<size_t>(Sp)]) ? 1 : 0;
+	}
+	for (size_t k = 0; k < S.IsHunter.size() && k < S.BaseCapOf.size(); ++k)
+	{
+		HunterBase += S.IsHunter[k] ? S.BaseCapOf[k] : 0;
+	}
+	S.HunterRatio = HunterBase > 0 ? static_cast<double>(Hunters) / HunterBase : 1.0;
+	double CoverSum = 0.0;
+	for (double C : Wd.GCover)
+	{
+		CoverSum += C;
+	}
+	S.CoverRatio = S.BaseCoverSum > 0.0 ? CoverSum / S.BaseCoverSum : 1.0;
+	// 판정 차례: 숨을 곳 → 먹이(적음 · 많음) → 사냥꾼(많음 · 없음). 평소에도 사냥꾼은 죽고 되살아나 비가 출렁이므로 문턱은 넉넉히
+	const FString Label = S.CoverRatio < 0.2 ? FString(TEXT("deforest"))
+		: S.FoodRatio < 0.5 ? FString(Wd.Snow > 0.5 ? TEXT("winter") : TEXT("drought"))
+		: S.FoodRatio > 2.0 ? FString(TEXT("plenty"))
+		: S.HunterRatio > 1.6 ? FString(TEXT("hunters"))
+		: S.HunterRatio < 0.1 ? FString(TEXT("peace")) : FString(TEXT("normal"));
+	if (Label == S.Sensed)
+	{
+		S.SensedFor += 4;
+	}
+	else
+	{
+		S.Sensed = Label;
+		S.SensedFor = 4;
+	}
+	if (S.bAdapt && S.Sensed != S.BrainSet && S.SensedFor >= 20)
+	{
+		SwapBrains(S.Sensed);
+		return;
+	}
+	// 폴더 감시: 이어 학습이 같은 환경 두뇌를 새로 내보내면(파일 시각이 더 새로우면) Play 를 멈추지 않고 다시 끼움
+	const double Now = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0;
+	if (S.bAdapt && S.BrainSet != TEXT("normal") && Now >= S.NextWatchAt)
+	{
+		S.NextWatchAt = Now + 5.0;
+		const FString EnvDir = FPaths::Combine(S.Dir, TEXT("env"), S.BrainSet);
+		FDateTime Newest = FDateTime::MinValue();
+		for (const EcoR10::FSpecies& Sp : S.Species)
+		{
+			const FDateTime T = IFileManager::Get().GetTimeStamp(*FPaths::Combine(EnvDir, FString(UTF8_TO_TCHAR(Sp.Id.c_str())) + TEXT(".r10brain")));
+			if (T != FDateTime::MinValue() && T > Newest)
+			{
+				Newest = T;
+			}
+		}
+		if (Newest > S.BrainStamp + FTimespan::FromSeconds(2.0))
+		{
+			SwapBrains(S.BrainSet);
+		}
+	}
+}
+
+void UEcoR10DemoSubsystem::SwapBrains(const FString& Set)
+{
+	FEcoR10DemoState& S = *State;
+	const int32 NS = static_cast<int32>(S.Species.size());
+	std::vector<EcoR10::FBrain> Next = S.BaseBrains;
+	std::vector<uint8_t> Has = S.BaseHas;
+	TArray<FString> Changed;
+	const FString EnvDir = FPaths::Combine(S.Dir, TEXT("env"), Set);
+	if (Set != TEXT("normal"))
+	{
+		for (int32 k = 0; k < NS; ++k)
+		{
+			const FString Id = UTF8_TO_TCHAR(S.Species[static_cast<size_t>(k)].Id.c_str());
+			TArray<uint8> Bytes;
+			if (!FFileHelper::LoadFileToArray(Bytes, *FPaths::Combine(EnvDir, Id + TEXT(".r10brain")), FILEREAD_Silent))
+			{
+				continue;
+			}
+			EcoR10::FBrain B;
+			std::string BErr;
+			if (!EcoR10::LoadBrain(Bytes.GetData(), static_cast<size_t>(Bytes.Num()), B, &BErr))
+			{
+				UE_LOG(LogEcoR10Demo, Warning, TEXT("[EcoR10Demo] %s/%s 두뇌 거부 (%s) — 평소 두뇌 그대로"), *Set, *Id, UTF8_TO_TCHAR(BErr.c_str()));
+				continue;
+			}
+			Next[static_cast<size_t>(k)] = std::move(B);
+			Has[static_cast<size_t>(k)] = 1;
+			Changed.Add(Id);
+		}
+	}
+	FDateTime Newest = FDateTime::MinValue();
+	if (Set != TEXT("normal"))
+	{
+		for (const FString& Id : Changed)
+		{
+			const FDateTime T = IFileManager::Get().GetTimeStamp(*FPaths::Combine(EnvDir, Id + TEXT(".r10brain")));
+			Newest = T > Newest ? T : Newest;
+		}
+	}
+	const bool bRefresh = Set == S.BrainSet;
+	S.BrainStamp = Newest;
+	++S.SwapCount;
+	LogSummary(*FString::Printf(TEXT("두뇌 교체 직전 (%s → %s%s)"), *S.BrainSet, *Set, bRefresh ? TEXT(" · 새 파일") : TEXT("")));
+	S.Brains = std::move(Next);
+	for (int32 k = 0; k < NS; ++k)
+	{
+		S.BrainBySpecies[static_cast<size_t>(k)] = Has[static_cast<size_t>(k)] ? &S.Brains[static_cast<size_t>(k)] : nullptr;
+	}
+	S.BrainSet = Set;
+	S.SwapAtS = S.Decisions * EcoR10DemoImpl::kDecisionS;
+	S.SwapSpecies = Changed;
+	const double Now = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0;
+	S.Notice = bRefresh ? FString::Printf(TEXT("이어 학습한 새 두뇌 도착 → 다시 교체 %d 종"), Changed.Num())
+		: Set == TEXT("normal") ? FString(TEXT("환경이 평소로 — 평소 두뇌로 되돌림"))
+		: Changed.Num() > 0 ? FString::Printf(TEXT("환경 바뀜 알아챔: %s → 두뇌 교체 %d 종"), EcoR10DemoImpl::EnvKo(Set), Changed.Num())
+		: FString::Printf(TEXT("환경 바뀜 알아챔: %s — 이 환경 두뇌 없음, 그대로"), EcoR10DemoImpl::EnvKo(Set));
+	S.NoticeUntil = Now + 8.0;
+	UE_LOG(LogEcoR10Demo, Log, TEXT("[EcoR10Demo] 두뇌 교체: %s (먹이 %.0f %% · 사냥꾼 %.2f 배 · 시뮬 %.0f 초) — %d 종 [%s] · 폴더 %s"), *S.Notice, 100.0 * S.FoodRatio,
+		   S.HunterRatio, S.SwapAtS, Changed.Num(), *FString::Join(Changed, TEXT(" ")), Set == TEXT("normal") ? *S.Dir : *EnvDir);
+}
+
 
 void UEcoR10DemoSubsystem::LogSummary(const TCHAR* Tag)
 {
@@ -1833,6 +2288,19 @@ void UEcoR10DemoSubsystem::PickSubject(int32 Species, int32 Dir)
 			}
 		}
 	}
+	else if (S.bCamActive && !L.IsEmpty())
+	{
+		// 촬영용: 그 종에서 지금 가장 빨리 움직이는 개체 (제자리에서 먹기만 하는 개체보다 행동이 보이게)
+		double Best = -1.0;
+		for (const int32 i : L)
+		{
+			if (Wd.Speed[static_cast<size_t>(i)] > Best)
+			{
+				Best = Wd.Speed[static_cast<size_t>(i)];
+				Subject = i;
+			}
+		}
+	}
 	S.CamUid = Subject == INDEX_NONE ? 0 : Wd.Uid[static_cast<size_t>(Subject)];
 	S.bTop = false;
 	S.bFree = false;
@@ -2057,6 +2525,48 @@ void UEcoR10DemoSubsystem::TickCapture(float DeltaTime)
 		{
 			return;
 		}
+		// 정한 시뮬 시각에 녹화 (두 판 맞춤) — 그 8 초 전에 따라갈 개체를 정해 카메라가 미리 가 있게
+		const double SimNow = S.Decisions * EcoR10DemoImpl::kDecisionS;
+		if (S.CaptureAtSim >= 0.0)
+		{
+			const EcoR10::FWorld& W0 = S.World;
+			if (S.CamUidWant > 0 && S.CamUid != S.CamUidWant)
+			{
+				for (int32 i = 0; i < W0.NumSlots(); ++i)
+				{
+					if (W0.Alive[static_cast<size_t>(i)] && W0.Uid[static_cast<size_t>(i)] == S.CamUidWant)
+					{
+						S.CamUid = S.CamUidWant;
+						S.CamSpecies = W0.Sp[static_cast<size_t>(i)];
+						S.CamLostAt = -1.0;
+						break;
+					}
+				}
+			}
+			else if (S.CamUidWant <= 0 && S.bCamHungry && !S.bHungryPicked && S.CamSpecies >= 0 && SimNow >= S.CaptureAtSim - 8.0)
+			{
+				int32 Best = -1;
+				for (int32 i = 0; i < W0.NumSlots(); ++i)
+				{
+					const size_t k = static_cast<size_t>(i);
+					if (W0.Alive[k] && W0.Sp[k] == S.CamSpecies && (Best < 0 || W0.E[k] < W0.E[static_cast<size_t>(Best)]))
+					{
+						Best = i;
+					}
+				}
+				if (Best >= 0)
+				{
+					S.CamUid = W0.Uid[static_cast<size_t>(Best)];
+					S.CamLostAt = -1.0;
+					S.bHungryPicked = true;
+					UE_LOG(LogEcoR10Demo, Log, TEXT("[EcoR10Demo] 녹화 전: 기운이 가장 낮은 개체를 따라감 — #%lld 기운 %.2f (시뮬 %.1f 초)"), S.CamUid, W0.E[static_cast<size_t>(Best)], SimNow);
+				}
+			}
+			if (SimNow < S.CaptureAtSim)
+			{
+				return;
+			}
+		}
 		const int32 Jobs = GShaderCompilingManager ? GShaderCompilingManager->GetNumRemainingJobs() : 0;
 		if (Jobs > 0 && Now - S.RunningSince < 90.0)
 		{
@@ -2072,6 +2582,59 @@ void UEcoR10DemoSubsystem::TickCapture(float DeltaTime)
 		S.NextCycleAt = Now + FMath::Max(1.0f, S.CamCycle);
 		IFileManager::Get().MakeDirectory(*S.CaptureDir, true);
 		UE_LOG(LogEcoR10Demo, Log, TEXT("[EcoR10Demo] 녹화 시작 → %s (%.0f fps, %.1f 초)"), *S.CaptureDir, S.CaptureFps, S.CaptureSeconds);
+		const EcoR10::FWorld& Wd = S.World;
+		if (S.bCamHungry && S.CamSpecies >= 0 && !S.bHungryPicked && S.CamUidWant <= 0)
+		{
+			// 따라갈 종에서 기운이 가장 낮은 개체 (굶주림 · 먹이 찾기를 보이려고)
+			int32 Best = -1;
+			for (int32 i = 0; i < Wd.NumSlots(); ++i)
+			{
+				const size_t k = static_cast<size_t>(i);
+				if (Wd.Alive[k] && Wd.Sp[k] == S.CamSpecies && (Best < 0 || Wd.E[k] < Wd.E[static_cast<size_t>(Best)]))
+				{
+					Best = i;
+				}
+			}
+			if (Best >= 0)
+			{
+				S.CamUid = Wd.Uid[static_cast<size_t>(Best)];
+				S.CamLostAt = -1.0;
+				UE_LOG(LogEcoR10Demo, Log, TEXT("[EcoR10Demo] 녹화: 기운이 가장 낮은 개체를 따라감 — #%lld 기운 %.2f"), S.CamUid, Wd.E[static_cast<size_t>(Best)]);
+			}
+		}
+		S.CaptureCsv = FPaths::Combine(S.CaptureDir, TEXT("frames.csv"));
+		// 몸 애니메이션 점검 (종마다 한 마리): 붙은 애니메이션 클래스 · 그래프가 있는 BP 클래스인가 · 메시 · 자세 프로필
+		{
+			TSet<int32> Seen;
+			for (const TPair<int64, FEcoR10Body>& P : S.Bodies)
+			{
+				const AEcoCreatureRepresentationActor* Rep = P.Value.Rep.Get();
+				if (!Rep || Seen.Contains(P.Value.Species))
+				{
+					continue;
+				}
+				Seen.Add(P.Value.Species);
+				S.DiagUid.Add(P.Key);
+				S.DiagSig.Add(0.0);
+				S.DiagChg.Add(0);
+				S.DiagMov.Add(0);
+				const USkeletalMeshComponent* M = Rep->CreatureMesh;
+				const UAnimInstance* AI = M ? M->GetAnimInstance() : nullptr;
+				UE_LOG(LogEcoR10Demo, Log, TEXT("[EcoR10Demo] 몸 점검 %s: BP %s · 메시 %s · 모드 %d · 애니 %s (네이티브 %d) · 행동 애니 %s · 프로필 %s (유효 %d) · 보임 %d · 어린 몸 보임 %d · 틱 %d · 멈춤 %d · 뼈 %d"),
+					UTF8_TO_TCHAR(S.Species[static_cast<size_t>(P.Value.Species)].Id.c_str()), *GetNameSafe(Rep->GetClass()),
+					*GetNameSafe(M ? M->GetSkeletalMeshAsset() : nullptr), M ? static_cast<int32>(M->GetAnimationMode()) : -1,
+					*GetNameSafe(AI ? AI->GetClass() : nullptr), AI ? static_cast<int32>(AI->GetClass()->HasAnyClassFlags(CLASS_Native)) : -1,
+					*GetNameSafe(Rep->BehaviorAnimationClass.Get()), *GetNameSafe(Rep->AnimationProfile.Get()),
+					Rep->AnimationProfile ? static_cast<int32>(Rep->AnimationProfile->IsValidProfile()) : -1,
+					M ? static_cast<int32>(M->IsVisible()) : -1, Rep->ImmatureMesh ? static_cast<int32>(Rep->ImmatureMesh->IsVisible()) : -1,
+					M ? static_cast<int32>(M->IsComponentTickEnabled()) : -1, M ? static_cast<int32>(M->bPauseAnims) : -1,
+					M ? M->GetNumComponentSpaceTransforms() : -1);
+			}
+		}
+		FFileHelper::SaveStringToFile(TEXT("frame,sim_s,species,uid,alive,action,energy,hp,air,swim,eat_steps,bit,got_bit,died,sp_bitten,sp_starved,sp_bites,sp_births,speed_mps,vis_speed,dir_deg,anim_idx,anim_speed,uro,other,bone_sig,env,sensed,brain_set,food_ratio,hunter_ratio,prey_dead,hunter_dead,hunters_alive,prey_alive,prey_eating,prey_hiding,starved_all\n"),
+									  *S.CaptureCsv, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+		S.SubjAct = -1;
+		S.SubjEat = S.SubjBit = S.SubjGotBit = S.SubjDied = 0;
 	}
 	else
 	{
@@ -2084,15 +2647,133 @@ void UEcoR10DemoSubsystem::TickCapture(float DeltaTime)
 		const FString Who = (S.CamSpecies >= 0 && S.CamSpecies < static_cast<int32>(S.Species.size()) && !S.bTop && !S.bFree)
 			? FString(TEXT("_")) + UTF8_TO_TCHAR(S.Species[static_cast<size_t>(S.CamSpecies)].Id.c_str()) : FString();
 		FScreenshotRequest::RequestScreenshot(FPaths::Combine(S.CaptureDir, FString::Printf(TEXT("f_%05d%s.png"), S.CaptureFrames, *Who)), /*bShowUI*/ true, false);
+		WriteCaptureRow();
 		++S.CaptureFrames;
 	}
 	if (S.CaptureClock >= S.CaptureSeconds)
 	{
 		S.bCaptureDone = true;
+		for (int32 d = 0; d < S.DiagUid.Num(); ++d)
+		{
+			const FEcoR10Body* B = S.Bodies.Find(S.DiagUid[d]);
+			UE_LOG(LogEcoR10Demo, Log, TEXT("[EcoR10Demo] 뼈 점검 %s #%lld: 움직인 프레임 %d · 뼈 자세가 바뀐 프레임 %d / %d"),
+				B ? UTF8_TO_TCHAR(S.Species[static_cast<size_t>(B->Species)].Id.c_str()) : TEXT("-"), S.DiagUid[d], S.DiagMov[d], S.DiagChg[d], S.CaptureFrames - 1);
+		}
 		LogSummary(TEXT("녹화 끝"));
 		UE_LOG(LogEcoR10Demo, Log, TEXT("[EcoR10Demo] 녹화 끝 — 프레임 %d → %s"), S.CaptureFrames, *S.CaptureDir);
 		S.QuitCountdown = 30;
 	}
+}
+
+// 녹화 프레임 한 장에 frames.csv 한 줄: 따라가는 개체 상태 + 앞 프레임 뒤로 그 개체가 한 일 + 그 종 누적 집계
+void UEcoR10DemoSubsystem::WriteCaptureRow()
+{
+	FEcoR10DemoState& S = *State;
+	if (S.CaptureCsv.IsEmpty())
+	{
+		return;
+	}
+	const EcoR10::FWorld& Wd = S.World;
+	int32 Slot = -1;
+	for (int32 i = 0; i < Wd.NumSlots(); ++i)
+	{
+		if (Wd.Uid[static_cast<size_t>(i)] == S.CamUid)
+		{
+			Slot = i;
+			break;
+		}
+	}
+	const size_t k = static_cast<size_t>(FMath::Max(Slot, 0));
+	const int32 Sp = S.CamSpecies;
+	const bool bSp = Sp >= 0 && Sp < static_cast<int32>(S.Species.size());
+	const FString SpId = bSp ? FString(UTF8_TO_TCHAR(S.Species[static_cast<size_t>(Sp)].Id.c_str())) : FString(TEXT("-"));
+	// 표현 몸 진단: 몸이 받은 속도 · 몸 방향과 움직이는 방향의 차이 · 애니메이션이 고른 자세 · 다리 속도 · URO
+	float VisSpeed = -1.f, DirDeg = 0.f, AnimSpeed = -1.f;
+	int32 AnimIdx = -1, Uro = -1;
+	double BoneSig = 0.0;   // 뼈 자세 지문: 프레임마다 바뀌면 다리가 실제로 움직이는 것
+	if (const FEcoR10Body* B = S.Bodies.Find(S.CamUid))
+	{
+		if (const AEcoCreatureRepresentationActor* Rep = B->Rep.Get())
+		{
+			VisSpeed = Rep->VisualState.Velocity.Size2D();
+			DirDeg = Rep->DirectionDegrees;
+			if (const USkeletalMeshComponent* Mesh = Rep->FindComponentByClass<USkeletalMeshComponent>())
+			{
+				Uro = Mesh->ShouldUseUpdateRateOptimizations() && Mesh->AnimUpdateRateParams ? Mesh->AnimUpdateRateParams->UpdateRate : 0;
+				const TArray<FTransform>& Cs = Mesh->GetComponentSpaceTransforms();
+				for (int32 i = 0; i < Cs.Num(); ++i)
+				{
+					const FVector L = Cs[i].GetLocation();
+					BoneSig += (L.X + 2.0 * L.Y + 3.0 * L.Z) * static_cast<double>(1 + i % 7);
+				}
+				if (const UEcoCreatureAnimInstance* Anim = Cast<UEcoCreatureAnimInstance>(Mesh->GetAnimInstance()))
+				{
+					AnimIdx = Anim->AnimationIndex;
+					AnimSpeed = Anim->SpeedCmPerSecond;
+				}
+				else
+				{
+					AnimIdx = -2;   // 행동 애니메이션 인스턴스가 아님 (단일 노드 등)
+				}
+			}
+		}
+	}
+	for (int32 d = 0; d < S.DiagUid.Num(); ++d)
+	{
+		const FEcoR10Body* B = S.Bodies.Find(S.DiagUid[d]);
+		const AEcoCreatureRepresentationActor* Rep = B ? B->Rep.Get() : nullptr;
+		if (!Rep || !Rep->CreatureMesh)
+		{
+			continue;
+		}
+		double Sig = 0.0;
+		const TArray<FTransform>& Cs = Rep->CreatureMesh->GetComponentSpaceTransforms();
+		for (int32 i = 0; i < Cs.Num(); ++i)
+		{
+			const FVector L = Cs[i].GetLocation();
+			Sig += (L.X + 2.0 * L.Y + 3.0 * L.Z) * static_cast<double>(1 + i % 7);
+		}
+		if (S.CaptureFrames > 0)
+		{
+			S.DiagChg[d] += FMath::Abs(Sig - S.DiagSig[d]) > 1.0 ? 1 : 0;
+			S.DiagMov[d] += Rep->VisualState.Velocity.Size2D() > 30.0 ? 1 : 0;
+		}
+		S.DiagSig[d] = Sig;
+	}
+	// 무리 합 (영상 숫자): 먹잇감(사냥꾼 아닌 종) · 사냥꾼 누적 죽음, 산 사냥꾼
+	int32 PreyDead = 0, HunterDead = 0, HuntersAlive = 0, PreyAlive = 0, PreyEating = 0, PreyHiding = 0, StarvedAll = 0;
+	for (int32 q = 0; q < static_cast<int32>(S.Species.size()) && q < static_cast<int32>(S.IsHunter.size()); ++q)
+	{
+		const int32 D = S.DeathBy[0][q] + S.DeathBy[1][q] + S.DeathBy[2][q] + S.DeathBy[3][q];
+		(S.IsHunter[static_cast<size_t>(q)] ? HunterDead : PreyDead) += D;
+		StarvedAll += S.DeathBy[2][q];
+	}
+	for (int32 i = 0; i < Wd.NumSlots(); ++i)
+	{
+		const int SpI = Wd.Sp[static_cast<size_t>(i)];
+		HuntersAlive += (Wd.Alive[static_cast<size_t>(i)] && SpI >= 0 && SpI < static_cast<int>(S.IsHunter.size()) && S.IsHunter[static_cast<size_t>(SpI)]) ? 1 : 0;
+		// 먹잇감 무리 지금 상태: 먹는 중 = 먹기를 골랐고 기운이 실제로 오름 · 숨음 = 숨기를 고름
+		if (Wd.Alive[static_cast<size_t>(i)] && SpI >= 0 && SpI < static_cast<int>(S.IsHunter.size()) && !S.IsHunter[static_cast<size_t>(SpI)])
+		{
+			const size_t ii = static_cast<size_t>(i);
+			++PreyAlive;
+			PreyEating += (Wd.Action[ii] == EcoR10::ActEat && ii < S.PE.size() && Wd.E[ii] > S.PE[ii] + 1e-6) ? 1 : 0;
+			PreyHiding += Wd.Action[ii] == EcoR10::ActHide ? 1 : 0;
+		}
+	}
+	const bool bOther = S.SubjOther >= 0 && S.SubjOther < static_cast<int32>(S.Species.size());
+	const FString Other = bOther ? FString(UTF8_TO_TCHAR(S.Species[static_cast<size_t>(S.SubjOther)].Id.c_str())) : FString(TEXT("-"));
+	const FString Line = FString::Printf(TEXT("%d,%.2f,%s,%lld,%d,%d,%.4f,%.4f,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%.3f,%.1f,%.1f,%d,%.1f,%d,%s,%.2f,%s,%s,%s,%.3f,%.3f,%d,%d,%d,%d,%d,%d,%d\n"),
+		S.CaptureFrames, S.Decisions * EcoR10DemoImpl::kDecisionS, *SpId, S.CamUid,
+		Slot >= 0 ? static_cast<int32>(Wd.Alive[k]) : 0, S.SubjAct,
+		Slot >= 0 ? Wd.E[k] : 0.0, Slot >= 0 ? Wd.Hp[k] : 0.0,
+		Slot >= 0 ? static_cast<int32>(Wd.Airborne[k]) : 0, Slot >= 0 ? static_cast<int32>(Wd.Swimming[k]) : 0,
+		S.SubjEat, S.SubjBit, S.SubjGotBit, S.SubjDied,
+		bSp ? S.DeathBy[1][Sp] : 0, bSp ? S.DeathBy[2][Sp] : 0, bSp ? S.Bites[Sp] : 0, bSp ? S.Births[Sp] : 0,
+		Slot >= 0 ? Wd.Speed[k] : 0.0, VisSpeed, DirDeg, AnimIdx, AnimSpeed, Uro, *Other, BoneSig, *S.EnvNow, *S.Sensed, *S.BrainSet, S.FoodRatio, S.HunterRatio, PreyDead, HunterDead, HuntersAlive, PreyAlive, PreyEating, PreyHiding, StarvedAll);
+	FFileHelper::SaveStringToFile(Line, *S.CaptureCsv, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM, &IFileManager::Get(), FILEWRITE_Append);
+	S.SubjEat = S.SubjBit = S.SubjGotBit = S.SubjDied = 0;
+	S.SubjOther = -1;
 }
 
 void UEcoR10DemoSubsystem::DrawOverlay(UCanvas* Canvas, APlayerController* PC)
@@ -2119,6 +2800,8 @@ void UEcoR10DemoSubsystem::DrawOverlay(UCanvas* Canvas, APlayerController* PC)
 	}
 	Lines.Add(TEXT("R10 — 파이썬에서 배운 두뇌를 언리얼 C++ 로 실시간 추론 (확률 뽑기)"));
 	Lines.Add(FString::Printf(TEXT("결정 %lld · %.0f 초 · 산 %d · 영역 %d m"), S.Decisions, S.Decisions * EcoR10DemoImpl::kDecisionS, Total, S.AreaM));
+	Lines.Add(FString::Printf(TEXT("환경 %s · 감지 %s (먹이 %.0f %% · 사냥꾼 %.1f 배) · 두뇌 %s%s"), EcoR10DemoImpl::EnvKo(S.EnvNow), EcoR10DemoImpl::EnvKo(S.Sensed),
+							  100.0 * S.FoodRatio, S.HunterRatio, EcoR10DemoImpl::EnvKo(S.BrainSet), S.bAdapt ? TEXT("") : TEXT(" (교체 끔)")));
 	for (int32 k = 0; k < NS; ++k)
 	{
 		Lines.Add(FString::Printf(TEXT("%s%s %d  죽음 물림 %d 굶음 %d 물 %d  남 %d"), k == S.CamSpecies ? TEXT("> ") : TEXT("  "),
@@ -2150,5 +2833,20 @@ void UEcoR10DemoSubsystem::DrawOverlay(UCanvas* Canvas, APlayerController* PC)
 		T.Scale = FVector2D(Scale, Scale);
 		Canvas->DrawItem(T);
 		Y += LineH;
+	}
+	// 두뇌 교체 알림 (가운데 위, 8 초)
+	if (GetWorld() && GetWorld()->GetTimeSeconds() < S.NoticeUntil && !S.Notice.IsEmpty())
+	{
+		UFont* Big = GEngine->GetLargeFont();
+		const float BS = 1.4f * Scale;
+		float TW = 0.0f, TH = 0.0f;
+		Canvas->TextSize(Big, S.Notice, TW, TH, BS, BS);
+		const FVector2D P((Canvas->ClipX - TW) * 0.5f, 40.0f * Scale);
+		FCanvasTileItem NB(P - FVector2D(18.0f, 10.0f), FVector2D(TW + 36.0f, TH + 20.0f), FLinearColor(0.0f, 0.35f, 0.32f, 0.85f));
+		NB.BlendMode = SE_BLEND_Translucent;
+		Canvas->DrawItem(NB);
+		FCanvasTextItem NT(P, FText::FromString(S.Notice), Big, FLinearColor::White);
+		NT.Scale = FVector2D(BS, BS);
+		Canvas->DrawItem(NT);
 	}
 }
