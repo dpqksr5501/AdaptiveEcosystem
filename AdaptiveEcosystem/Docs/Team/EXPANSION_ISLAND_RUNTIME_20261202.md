@@ -1,5 +1,7 @@
 # 최신 확장 섬의 생태계 실행과 움직임 검증
 
+> **2026-12-03 후속 통합·재검증 안내**: 이 문서는 12월 2일 R10 보행 동기화 및 독립 실행 기초 검증 기록입니다. `wonkii/jwj_1202` + `origin/Branch_Sinhyeok` 병합 이후의 전체 검증 결과는 [최종 통합 및 검증 보고서](FINAL_VERIFICATION_REPORT_20261203.md), 확장 섬 페이싱·표현 CVar·Dedicated Server 시각 날씨 정리·네트워크/모션/체크포인트 재현 절차는 [확장 섬 운영·계약·검증 기준서](EXPANSION_ISLAND_OPERATIONS_AND_CONTRACTS_20261203.md)를 함께 확인합니다.
+
 개발 기준은 `/Game/Map/LV_IslandExpansion_WP`다. 에디터는 이 맵을 열고 시작한다. 공용 게임·서버의 시작 맵은 기존 세션 흐름을 사용한다.
 
 ## 현재 동물과 두뇌

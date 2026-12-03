@@ -53,3 +53,4 @@ UE 원본 MCP는 같은 PC에서 직접 연결할 수 있으므로 클라이언�
 - UE 5.8.3에서 `127.0.0.1:8001` 수신과 소유 맵 `/Game/JYU/Maps/LV_JYU_HabitatTransferFixture` 조회를 확인했다. PIE 상태 조회, 일치 항목이 없는 액터 검색, 범용 도구를 통한 맵 변경 요청 거절도 확인했다. 시험 로그는 로컬 `Saved/Logs/UnrealMcpReadOnlyLiveFinal.log`에 있다.
 - 자동화는 5종 설정의 보존·재적용, 손상·개인 설정 보존, 조회 제한과 외부 리스너 거절, 소유 맵 저장 범위 및 브랜치 겹침을 검사한다. 실행 명령은 `& $mcpPython -m unittest discover -s $mcpTools -v`다.
 - 실제 체크아웃에서 기존 미커밋 에셋을 기준점으로 기록하고 파일 변경 없이 재검사를 통과했다. 범위 이탈 및 브랜치 겹침 재현은 임시 Git 저장소에서 수행했다. 팀원 PC에서의 온보딩과 패키지 빌드는 별도 확인 항목이다.
+- 2026-12-03 커밋 `25e2d20a` 작업 중 저장소 루트 기준 `configure_client.py gemini --workspace repo --apply` 실행으로 gitignored `.gemini/settings.json`에 read-only MCP 포트 `8000` 구성을 적용했으며, `python -m unittest discover -s AdaptiveEcosystem/Tools/UnrealMcp -v` **6/6 테스트 OK(`0.873s`)**를 재확인했다(`Saved/FinalVerification_20261203/unreal_mcp_tests.log`).

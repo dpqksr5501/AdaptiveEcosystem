@@ -115,6 +115,8 @@ MMORPG는 적용 대상과 설계 조건이다. 이번 프로젝트가 완성된
 
 ## 5 현재 구현 기준을 확인하는 법
 
+> **2026-12-03 최신 확장 섬 검증 기준 (`codex/social-shelter-handoff` / `25e2d20a`)**: 최신 통합 기준 맵은 `/Game/Map/LV_IslandExpansion_WP`이며, 통합 검증 수치·발표 가이드는 [최종 통합 및 검증 보고서](Team/FINAL_VERIFICATION_REPORT_20261203.md), 런타임 CVar·Dedicated Server 날씨 정리·재현 스크립트·MCP 계약은 [확장 섬 운영·계약·검증 기준서](Team/EXPANSION_ISLAND_OPERATIONS_AND_CONTRACTS_20261203.md)를 우선 확인한다. 아래 `581ce1d` / `a74fcac` 절은 초기 통합 이력 보존분이다.
+
 이 문서 작성 시 확인한 작업 branch는 `codex/social-shelter-handoff`, 코드 기준은 `581ce1d`(신호/표현/무리 이주)와 `e22dbbd`(이주 디버그), 통합한 main은 `a74fcac`다. 문서/기획 후속 커밋은 별도다. 이 기능이 모든 팀 branch/main에 이미 있다는 뜻은 아니다. 작업 시작 시 실제 branch/HEAD/Source를 확인한다.
 
 - 원래 프로젝트 `AdaptiveEcosystem/AdaptiveEcosystem.uproject`, Unreal Engine 5.8. 단일 runtime 모듈을 유지한다.
@@ -141,6 +143,7 @@ MMORPG는 적용 대상과 설계 조건이다. 이번 프로젝트가 완성된
 
 | 작업 분야 | 읽을 문서 |
 |---|---|
+| 확장 섬 운영/계약/최종 검증 | [확장 섬 운영·계약·검증 기준서](Team/EXPANSION_ISLAND_OPERATIONS_AND_CONTRACTS_20261203.md), [최종 통합 및 검증 보고서](Team/FINAL_VERIFICATION_REPORT_20261203.md), [확장 섬 실행·움직임 검증](Team/EXPANSION_ISLAND_RUNTIME_20261202.md) |
 | 전체 구조/실행 순서 | [종합 아키텍처](Architecture/PPO_MASS_ECOSYSTEM_ARCHITECTURE.md), [Mass 순서](Mass/MASS_PROCESSOR_ORDER.md) |
 | 환경/식생/자원/장소 선호 | [세부 기획 §4–7](Architecture/DYNAMIC_ECOSYSTEM_DETAILED_DESIGN_20261023.md), 실제 World/FFoodGrid/M4 거래 |
 | 감각/경험/Social/공동 행동 | [세부 기획 §8–10/21–23](Architecture/DYNAMIC_ECOSYSTEM_DETAILED_DESIGN_20261023.md), [현재 Social](조연우/SOCIAL_BEHAVIOR_RUNTIME_CURRENT_STATE.md) |
