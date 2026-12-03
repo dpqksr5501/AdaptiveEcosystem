@@ -178,3 +178,7 @@ R1b-F로 되돌리려면 Play 전 `eco.V3Brain.Startup builtin`(명령줄 `-EcoV
 R9 다종(사슴·늑대·멧돼지·물소·표범·여우) 파이썬 학습을 다른 컴퓨터나 OpenAI Dots 같은 리눅스 클라우드에서 돌릴 때는 [R9 클라우드 학습 안내](AdaptiveEcosystem/Docs/RL_Policy/R9_CLOUD_TRAINING.md)를 따른다. 언리얼 에셋(LFS) 없이 `herbivore_rl`만 sparse checkout한다. `chain_r9.py`가 저장소의 출발 팩(`herbivore_rl/results/v3/r9/packs/`)에서 이어 학습하고, 결과는 팩으로 `r9-train/<줄>` 가지에 돌려준다. `Branch_Sinhyeok`·`main`에 바로 push하지 않는다.
 
 세계 규칙·보상·관측·행동·몸 숫자·설정 YAML과 판정 시드(44800~44999)는 RL 담당만 바꾸거나 쓴다. 몸 해시 검사를 끄지 않는다. 이 학습은 런타임 Python 추론이 아니며 V1·v3 게임 기본 두뇌와 계약을 바꾸지 않는다. 돌려받은 팩은 학습 판이고 판정 결과가 아니다.
+
+## 20. 2026-12-02 최신 확장 섬 작업 기준
+
+생태계 개발·실행 검증·새 촬영은 `/Game/Map/LV_IslandExpansion_WP`에서 시작한다. 기존 소유 섬의 시험은 이력과 재현에 사용한다. 확장 섬의 일반 Play는 서버 권위 개체군·유전 형질을 사용한다. R10 학습 두뇌의 단독 시연과 자동 보충 없는 비교는 [최신 확장 섬의 실행과 움직임 검증](AdaptiveEcosystem/Docs/Team/EXPANSION_ISLAND_RUNTIME_20261202.md)을 따른다. 독립된 R10 개체군은 일반 Play의 개체와 저장·네트워크 경로를 공유하지 않는다.

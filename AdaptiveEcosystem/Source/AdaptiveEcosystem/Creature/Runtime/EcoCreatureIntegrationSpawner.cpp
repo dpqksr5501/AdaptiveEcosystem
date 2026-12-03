@@ -6,6 +6,7 @@
 #include "Creature/Runtime/EcoCreatureNetworkTrait.h"
 #include "AI/Policy/EcoBehaviorFragments.h"
 #include "AI/Policy/EcoPolicyV3IntegratedSubsystem.h"
+#include "AI/Policy/R10/EcoR10DemoSubsystem.h"
 #include "Core/EcoRuntimeSettings.h"
 #include "AI/Social/EcoSocialFragments.h"
 #include "AI/Social/Shelter/EcoShelterSubsystem.h"
@@ -68,6 +69,11 @@ void AEcoCreatureIntegrationSpawner::PostInitializeComponents()
 void AEcoCreatureIntegrationSpawner::BeginPlay()
 {
 	Super::BeginPlay();
+	if (UEcoR10DemoSubsystem::IsExclusiveIslandSession(*GetWorld()))
+	{
+		UE_LOG(LogTemp, Log, TEXT("[Eco Integration] Expanded island population reserved for this standalone R10 session."));
+		return;
+	}
 	bAuthorityWorld = GetNetMode() != NM_Client;
 	if (bAuthorityWorld)
 	{
@@ -86,8 +92,9 @@ void AEcoCreatureIntegrationSpawner::BeginPlay()
         }
     int32 LifeOverride=-1;
     if(FParse::Value(FCommandLine::Get(),TEXT("EcoEcosystemLife="),LifeOverride)&&(LifeOverride==0||LifeOverride==1))bEnableEcosystemLife=LifeOverride!=0;
-    bEnableFunctionalTraits = UWorld::RemovePIEPrefix(GetWorld()->GetOutermost()->GetName())
-        == TEXT("/Game/JYU/Maps/LV_JYU_IslandEcosystemRefreshed");
+    const FString MapPackage = UWorld::RemovePIEPrefix(GetWorld()->GetPackage()->GetName());
+    bEnableFunctionalTraits = MapPackage == TEXT("/Game/JYU/Maps/LV_JYU_IslandEcosystemRefreshed")
+        || MapPackage == TEXT("/Game/Map/LV_IslandExpansion_WP");
 #if WITH_DEV_AUTOMATION_TESTS
     int32 FunctionalTraitsOverride = INDEX_NONE;
     if (FParse::Value(FCommandLine::Get(), TEXT("EcoFunctionalTraits="), FunctionalTraitsOverride)
@@ -167,8 +174,7 @@ void AEcoCreatureIntegrationSpawner::BeginPlay()
 	if (!bAuthorityWorld)
 	{
 		HabitatStreamingSource->DisableStreamingSource();
-		const FName MapPackage(*UWorld::RemovePIEPrefix(GetWorld()->GetPackage()->GetName()));
-		if (const float* Distance = GetDefault<UEcoRuntimeSettings>()->ClientVisualDistanceByMap.Find(MapPackage))
+		if (const float* Distance = GetDefault<UEcoRuntimeSettings>()->ClientVisualDistanceByMap.Find(FName(*MapPackage)))
 		{
 			if (FMath::IsFinite(*Distance) && *Distance >= 0.0f && *Distance <= 200000.0f)
 			{
@@ -177,7 +183,7 @@ void AEcoCreatureIntegrationSpawner::BeginPlay()
 			else
 			{
 				UE_LOG(LogTemp, Warning, TEXT("[Eco Visibility] Map=%s invalid Client range %.1f cm; using coordinator range."),
-					*MapPackage.ToString(), *Distance);
+					*MapPackage, *Distance);
 			}
 		}
 		UE_LOG(LogTemp, Log, TEXT("[Eco Visibility] World=%s ClientRangeCm=%.1f"),

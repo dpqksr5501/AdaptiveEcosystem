@@ -16,7 +16,7 @@
 		},
 		{
 			"Name": "AdaptiveEcosystemEditor",
-			"Type": "Editor",
+			"Type": "UncookedOnly",
 			"LoadingPhase": "Default"
 		}
 	],

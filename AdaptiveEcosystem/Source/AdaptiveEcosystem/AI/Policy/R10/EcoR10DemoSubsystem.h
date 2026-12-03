@@ -34,6 +34,7 @@ class UCanvas;
 class UStaticMesh;
 class UMaterialInterface;
 class IConsoleVariable;
+class UWorld;
 struct FEcoR10DemoState;
 
 UCLASS()
@@ -54,6 +55,7 @@ public:
 	int32 NumAlive() const;
 	int64 NumDecisions() const;
 	int32 NumSpecies() const;
+	static bool IsExclusiveIslandSession(const UWorld& World);
 
 	void StartDemo(const TCHAR* Why);
 	void StopDemo(const TCHAR* Why);
@@ -65,6 +67,7 @@ protected:
 private:
 	bool LoadInputs(FString& OutError);
 	bool ScanAndBuild(FString& OutError, bool bLastTry);
+	void HandlePreActorTick(UWorld* World, ELevelTick TickType, float DeltaTime);
 	void ChooseCenter();
 	void StepSim();
 	void SyncBodies(double Alpha, float DeltaTime);

@@ -21,7 +21,11 @@
 #include "UObject/UnrealType.h"
 class FAdaptiveEcosystemEditorModule : public IModuleInterface {
 public:
-    virtual void StartupModule() override {EcoPoseGraphAuthoring().BindRaw(this,&FAdaptiveEcosystemEditorModule::BuildPoseGraph);}
+    virtual void StartupModule() override
+    {
+        // Uncooked standalone play also loads the graph node classes. Only the editor authors graphs.
+        if (GIsEditor) EcoPoseGraphAuthoring().BindRaw(this, &FAdaptiveEcosystemEditorModule::BuildPoseGraph);
+    }
     virtual void ShutdownModule() override {EcoPoseGraphAuthoring().Unbind();}
     bool BuildPoseGraph(UAnimBlueprint* BP,UEcoCreatureAnimationProfile* P);
 };

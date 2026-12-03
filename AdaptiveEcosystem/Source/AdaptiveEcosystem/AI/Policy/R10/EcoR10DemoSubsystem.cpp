@@ -4,6 +4,8 @@
 
 #include "AI/Policy/R10/EcoR10Core.h"
 #include "AI/Policy/R10/EcoR10DemoMap.h"
+#include "Creature/Representation/EcoCreatureAnimInstance.h"
+#include "Creature/Representation/EcoCreatureAnimationProfile.h"
 #include "Creature/Representation/EcoCreatureRepresentationActor.h"
 #include "Creature/Representation/EcoCreatureVisualState.h"
 
@@ -12,6 +14,7 @@
 #include "CanvasItem.h"
 #include "Components/TextRenderComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "ContentStreaming.h"
 #include "Debug/DebugDrawService.h"
@@ -167,6 +170,7 @@ struct FEcoR10Body
 	FVector Corpse = FVector::ZeroVector;
 	float CorpseYaw = 0.0f;
 	double AttackUntil = -1.0;
+	FVector LastPosition = FVector::ZeroVector;
 	bool bSnap = true;
 	bool bSeen = false;
 };
@@ -176,6 +180,7 @@ struct FEcoR10DemoState
 	// 설정
 	bool bWanted = false;
 	bool bFromCmd = false;
+	bool bRespawn = true;
 	FString OnlyMap;
 	FString Dir;
 	int32 AreaM = 300;
@@ -190,6 +195,8 @@ struct FEcoR10DemoState
 	float CamCycle = 0.0f;
 	FString CamSpeciesId;   // -EcoR10CamSpecies=<종> : 처음 따라갈 종 (촬영용)
 	bool bCamBySize = false; // -EcoR10CamBySize : 카메라 거리 · 높이를 따라가는 몸 크기(반지름)에 맞춤 (쥐 · 물고기도 보이게)
+	bool bCamGaitView = false;
+	bool bTraceCameraPose = false;
 
 	enum class EPhase : uint8 { Off, Waiting, Running, Failed };
 	EPhase Phase = EPhase::Off;
@@ -212,9 +219,9 @@ struct FEcoR10DemoState
 	std::vector<const EcoR10::FBrain*> BrainBySpecies;
 	std::vector<float> Obs;
 	std::vector<int> Actions;
-	std::vector<double> PX, PY, PZ, PHx, PHy;
+	std::vector<double> PX, PY, PZ, PHx, PHy, PDisplayZ;
 	std::vector<int64_t> PUid;
-	std::vector<uint8_t> PAlive;
+	std::vector<uint8_t> PAlive, PAirborne, PSwimming;
 	double Acc = 0.0;
 	int64 Decisions = 0;
 	double RunningSince = 0.0;
@@ -240,6 +247,9 @@ struct FEcoR10DemoState
 	FVector CamFocus = FVector::ZeroVector;
 	double CamYaw = 0.0;
 	double NextCycleAt = 0.0;
+	int64 TracedUid = 0;
+	FVector TracedPosition = FVector::ZeroVector;
+	TArray<FVector> TracedBones;
 
 	// 녹화
 	double CaptureClock = -1.0;
@@ -249,6 +259,7 @@ struct FEcoR10DemoState
 	bool bShaderWaitLogged = false;
 
 	FDelegateHandle DrawHandle;
+	FDelegateHandle PreActorTickHandle;
 };
 
 // -----------------------------------------------------------------------------
@@ -267,6 +278,16 @@ bool UEcoR10DemoSubsystem::ShouldCreateSubsystem(UObject* Outer) const
 bool UEcoR10DemoSubsystem::DoesSupportWorldType(const EWorldType::Type WorldType) const
 {
 	return WorldType == EWorldType::Game || WorldType == EWorldType::PIE;
+}
+
+bool UEcoR10DemoSubsystem::IsExclusiveIslandSession(const UWorld& World)
+{
+	const TCHAR* CommandLine = FCommandLine::Get();
+	FString Directory;
+	return World.GetNetMode() == NM_Standalone && !GIsAutomationTesting
+		&& UWorld::RemovePIEPrefix(World.GetPackage()->GetName()) == TEXT("/Game/Map/LV_IslandExpansion_WP")
+		&& FParse::Param(CommandLine, TEXT("EcoR10Exclusive"))
+		&& (FParse::Param(CommandLine, TEXT("EcoR10Demo")) || FParse::Value(CommandLine, TEXT("-EcoR10Demo="), Directory));
 }
 
 TStatId UEcoR10DemoSubsystem::GetStatId() const
@@ -289,6 +310,7 @@ static void ResolveR10DemoSettings(FEcoR10DemoState& S)
 		S.bFromCmd = true;
 	}
 	S.bWanted = S.bFromCmd || CVarDemo.GetValueOnGameThread() != 0;
+	S.bRespawn = !FParse::Param(Cmd, TEXT("EcoR10NoRespawn"));
 	S.OnlyMap = CVarOnlyMap.GetValueOnGameThread().TrimStartAndEnd();
 	if (Dir.IsEmpty())
 	{
@@ -361,6 +383,52 @@ static void ResolveR10DemoSettings(FEcoR10DemoState& S)
 	}
 	FParse::Value(Cmd, TEXT("-EcoR10CamSpecies="), S.CamSpeciesId);
 	S.bCamBySize = FParse::Param(Cmd, TEXT("EcoR10CamBySize"));
+	S.bCamGaitView = FParse::Param(Cmd, TEXT("EcoR10CamGaitView"));
+	S.bTraceCameraPose = FParse::Param(Cmd, TEXT("EcoR10TraceCameraPose"));
+}
+
+static void TraceR10CameraPose(FEcoR10DemoState& S, double Now)
+{
+	const FEcoR10Body* Body = S.Bodies.Find(S.CamUid);
+	const AEcoCreatureRepresentationActor* Actor = Body ? Body->Rep.Get() : nullptr;
+	if (!Actor || !Actor->CreatureMesh || !Actor->VisualState.bAlive)
+	{
+		S.TracedUid = 0;
+		S.TracedBones.Reset();
+		return;
+	}
+	const USkeletalMeshComponent& Mesh = *Actor->CreatureMesh;
+	const auto* Anim = Cast<UEcoCreatureAnimInstance>(Mesh.GetAnimInstance());
+	const TArray<FTransform>& Transforms = Mesh.GetComponentSpaceTransforms();
+	TArray<FVector> Bones;
+	if (Actor->AnimationProfile)
+	{
+		for (FName Bone : Actor->AnimationProfile->FootBones)
+		{
+			const int32 Index = Mesh.GetBoneIndex(Bone);
+			if (Transforms.IsValidIndex(Index)) { Bones.Add(Transforms[Index].GetLocation()); }
+		}
+	}
+	if (Bones.IsEmpty())
+	{
+		for (const FTransform& Transform : Transforms) { Bones.Add(Transform.GetLocation()); }
+	}
+	double MaxBoneDelta = 0.0;
+	const FVector Position = Actor->GetActorLocation();
+	if (S.TracedUid == S.CamUid && Bones.Num() == S.TracedBones.Num())
+	{
+		for (int32 Index = 0; Index < Bones.Num(); ++Index)
+		{
+			MaxBoneDelta = FMath::Max(MaxBoneDelta, FVector::Dist(Bones[Index], S.TracedBones[Index]));
+		}
+		UE_LOG(LogEcoR10Demo, Log, TEXT("[R10 Pose] t=%.4f subject=%s uid=%lld fpsFrame=%d move=%.3f limb=%.3f raw=%.2f anim=%.2f pose=%d recent=%d"),
+			Now - S.RunningSince, *Actor->VisualSpeciesId.ToString(), S.CamUid, S.CaptureFrames,
+			FVector::Dist2D(Position, S.TracedPosition), MaxBoneDelta, Actor->VisualState.Velocity.Size2D(),
+			Anim ? Anim->SpeedCmPerSecond : -1.f, Anim ? Anim->AnimationIndex : -1, Mesh.WasRecentlyRendered(.25f));
+	}
+	S.TracedUid = S.CamUid;
+	S.TracedPosition = Position;
+	S.TracedBones = MoveTemp(Bones);
 }
 
 // eco.R10Demo.OnlyMap 안의 맵인가 (R9 eco.R9Demo.OnlyMap 과 같은 꼴: '/Game/X/LV' · '/Game/X/LV.LV' · 'LV').
@@ -408,6 +476,7 @@ void UEcoR10DemoSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	State = MakeShared<FEcoR10DemoState>();
 	ResolveR10DemoSettings(*State);
 	ApplyR10MapFilter(*State, GetWorld());
+	State->PreActorTickHandle = FWorldDelegates::OnWorldPreActorTick.AddUObject(this, &ThisClass::HandlePreActorTick);
 	State->DrawHandle = UDebugDrawService::Register(TEXT("Game"), FDebugDrawDelegate::CreateUObject(this, &UEcoR10DemoSubsystem::DrawOverlay));
 	if (State->bWanted)
 	{
@@ -427,6 +496,7 @@ void UEcoR10DemoSubsystem::Deinitialize()
 {
 	if (State)
 	{
+		FWorldDelegates::OnWorldPreActorTick.Remove(State->PreActorTickHandle);
 		if (State->DrawHandle.IsValid())
 		{
 			UDebugDrawService::Unregister(State->DrawHandle);
@@ -671,8 +741,11 @@ bool UEcoR10DemoSubsystem::LoadInputs(FString& OutError)
 			continue;
 		}
 		std::string BErr;
-		if (!EcoR10::LoadBrain(Bytes.GetData(), static_cast<size_t>(Bytes.Num()), S.Brains[static_cast<size_t>(k)], &BErr))
+		EcoR10::FBrain& Brain = S.Brains[static_cast<size_t>(k)];
+		if (!EcoR10::LoadBrain(Bytes.GetData(), static_cast<size_t>(Bytes.Num()), Brain, &BErr)
+			|| Brain.Species != S.Species[static_cast<size_t>(k)].Id)
 		{
+			if (BErr.empty()) { BErr = "brain: species ID does not match the species table"; }
 			UE_LOG(LogEcoR10Demo, Warning, TEXT("[EcoR10Demo] %s 두뇌 거부 (%s) — 규칙 두뇌로"), *Id, UTF8_TO_TCHAR(BErr.c_str()));
 			Rule.Add(Id);
 			continue;
@@ -1150,7 +1223,8 @@ bool UEcoR10DemoSubsystem::ScanAndBuild(FString& OutError, bool bLastTry)
 	Cfg.Map = std::move(Layers);
 	Cfg.Species = S.Species;
 	Cfg.Seed = S.Seed;
-	Cfg.Respawn = true;
+	Cfg.Respawn = S.bRespawn;
+	UE_LOG(LogEcoR10Demo, Log, TEXT("[EcoR10Demo] Automatic replacement: %s"), S.bRespawn ? TEXT("on") : TEXT("off"));
 	for (int32 k = 0; k < static_cast<int32>(S.Species.size()); ++k)
 	{
 		EcoR10::FRosterEntry E;
@@ -1174,6 +1248,10 @@ bool UEcoR10DemoSubsystem::ScanAndBuild(FString& OutError, bool bLastTry)
 	S.PHy = S.World.Hy;
 	S.PUid = S.World.Uid;
 	S.PAlive = S.World.Alive;
+	S.PAirborne = S.World.Airborne;
+	S.PSwimming = S.World.Swimming;
+	S.PDisplayZ.resize(static_cast<size_t>(NSlot));
+	for (int32 i = 0; i < NSlot; ++i) { S.PDisplayZ[static_cast<size_t>(i)] = S.World.DisplayZ(i); }
 	const int32 NS = static_cast<int32>(S.Species.size());
 	S.Births.Init(0, NS);
 	S.Bites.Init(0, NS);
@@ -1221,6 +1299,9 @@ void UEcoR10DemoSubsystem::StepSim()
 	S.PHy = Wd.Hy;
 	S.PUid = Wd.Uid;
 	S.PAlive = Wd.Alive;
+	S.PAirborne = Wd.Airborne;
+	S.PSwimming = Wd.Swimming;
+	for (int32 i = 0; i < Wd.NumSlots(); ++i) { S.PDisplayZ[static_cast<size_t>(i)] = Wd.DisplayZ(i); }
 	Wd.Observe(S.Obs);
 	EcoR10::DecideActions(Wd, S.BrainBySpecies, S.Obs, S.Seed, Wd.Decisions, S.Actions);   // 결정 번호 = 코어 Decisions (개체마다 시드 U)
 	Wd.Step(S.Actions.data());
@@ -1287,6 +1368,18 @@ FVector UEcoR10DemoSubsystem::BodyLocation(int32 i, double Alpha) const
 	const double Cz = bPrev ? FMath::Lerp(S.PZ[k], Wd.Z[k], Alpha) : Wd.Z[k];
 	const double X = S.X0 + Cx * 100.0, Y = S.Y0 + Cy * 100.0;
 	const double CoreGround = S.Z0 + (Wd.DisplayZ(i) - (Wd.Airborne[k] ? Wd.Z[k] : 0.0)) * 100.0;
+	if (bPrev && (S.PSwimming[k] != Wd.Swimming[k] || S.PAirborne[k] != Wd.Airborne[k]))
+	{
+		// Z is absolute underwater and relative to the ground in flight. Interpolate
+		// world-space endpoints when the decision changes the meaning of that value.
+		const double PreviousAbsolute = S.Z0 + S.PDisplayZ[k] * 100.0;
+		const double PreviousAirHeight = S.PAirborne[k] ? S.PZ[k] * 100.0 : 0.0;
+		const double PreviousZ = S.PSwimming[k] ? PreviousAbsolute
+			: GroundCm(S.X0 + S.PX[k] * 100.0, S.Y0 + S.PY[k] * 100.0, PreviousAbsolute - PreviousAirHeight) + PreviousAirHeight;
+		const double CurrentZ = Wd.Swimming[k] ? S.Z0 + Wd.Z[k] * 100.0
+			: GroundCm(S.X0 + Wd.X[k] * 100.0, S.Y0 + Wd.Y[k] * 100.0, CoreGround) + (Wd.Airborne[k] ? Wd.Z[k] * 100.0 : 0.0);
+		return FVector(X, Y, FMath::Lerp(PreviousZ, CurrentZ, Alpha));
+	}
 	if (Wd.Swimming[k])
 	{
 		return FVector(X, Y, S.Z0 + Cz * 100.0);
@@ -1302,6 +1395,31 @@ FVector UEcoR10DemoSubsystem::BodyLocation(int32 i, double Alpha) const
 // -----------------------------------------------------------------------------
 // 틱
 // -----------------------------------------------------------------------------
+
+void UEcoR10DemoSubsystem::HandlePreActorTick(UWorld* World, ELevelTick TickType, float DeltaTime)
+{
+	if (!State || World != GetWorld() || World->IsPaused() || TickType == LEVELTICK_TimeOnly
+		|| State->Phase != FEcoR10DemoState::EPhase::Running)
+	{
+		return;
+	}
+	FEcoR10DemoState& S = *State;
+	const float Speed = FMath::Clamp(EcoR10DemoImpl::CVarSpeed.GetValueOnGameThread(), 0.0f, 20.0f);
+	S.Acc += FMath::Min(DeltaTime, 0.25f) * Speed;
+	int32 Steps = 0;
+	while (S.Acc >= EcoR10DemoImpl::kDecisionS && Steps < 6)
+	{
+		StepSim();
+		S.Acc -= EcoR10DemoImpl::kDecisionS;
+		++Steps;
+	}
+	if (S.Acc >= EcoR10DemoImpl::kDecisionS)
+	{
+		S.Acc = 0.0;
+	}
+	// Publish placement and motion before the skeletal components evaluate this frame.
+	SyncBodies(FMath::Clamp(S.Acc / EcoR10DemoImpl::kDecisionS, 0.0, 1.0), DeltaTime);
+}
 
 void UEcoR10DemoSubsystem::Tick(float DeltaTime)
 {
@@ -1360,34 +1478,19 @@ void UEcoR10DemoSubsystem::Tick(float DeltaTime)
 		}
 		return;
 	}
-	// 돌기
-	const float Speed = FMath::Clamp(EcoR10DemoImpl::CVarSpeed.GetValueOnGameThread(), 0.0f, 20.0f);
-	S.Acc += FMath::Min(DeltaTime, 0.25f) * Speed;
-	int32 Steps = 0;
-	while (S.Acc >= EcoR10DemoImpl::kDecisionS && Steps < 6)
-	{
-		StepSim();
-		S.Acc -= EcoR10DemoImpl::kDecisionS;
-		++Steps;
-	}
-	if (S.Acc >= EcoR10DemoImpl::kDecisionS)
-	{
-		S.Acc = 0.0;   // 너무 밀렸으면 버림 (화면이 따라가게)
-	}
-	const double Alpha = FMath::Clamp(S.Acc / EcoR10DemoImpl::kDecisionS, 0.0, 1.0);
-	SyncBodies(Alpha, DeltaTime);
 	if (Now >= S.NextHideAt && EcoR10DemoImpl::CVarHide.GetValueOnGameThread() != 0)
 	{
 		HideOthers();
 		S.NextHideAt = Now + 2.0;
 	}
 	HandleKeys();
-	if (S.CamCycle > 0.0f && Now >= S.NextCycleAt)
+	if (S.CamCycle > 0.0f && Now >= S.NextCycleAt && (S.CaptureDir.IsEmpty() || S.CaptureClock >= 0.0))
 	{
 		S.NextCycleAt = Now + S.CamCycle;
 		PickSubject(S.CamSpecies, 1);
 	}
 	UpdateCamera(DeltaTime);
+	if (S.bTraceCameraPose) { TraceR10CameraPose(S, Now); }
 	TickCapture(DeltaTime);
 	if (S.ExitAfter > 0.0f && Now - S.RunningSince >= S.ExitAfter && S.QuitCountdown < 0)
 	{
@@ -1478,6 +1581,8 @@ void UEcoR10DemoSubsystem::SyncBodies(double Alpha, float DeltaTime)
 				if (Rep)
 				{
 					Rep->SetReplicates(false);
+					Rep->bSoftenAbruptFacing = true;
+					Rep->bUseTravelDrivenGait = true;
 					if (Rep->BindIdentity(kStableBase + Uid, Rep->VisualSpeciesId))
 					{
 						if (Rep->IdentityLabel)
@@ -1521,26 +1626,32 @@ void UEcoR10DemoSubsystem::SyncBodies(double Alpha, float DeltaTime)
 		{
 			continue;
 		}
-		// 속도 (cm/s)
-		FVector Vel = FVector::ZeroVector;
-		if (bPrev)
+		// Use the displacement that the mesh receives this frame, including the
+		// tail of the previous decision when a single frame straddles a decision.
+		FVector Vel = !B->bSnap && DeltaTime > UE_SMALL_NUMBER ? (Pos - B->LastPosition) / DeltaTime : FVector::ZeroVector;
+		B->LastPosition = Pos;
+		if (!Wd.Airborne[k] && !Wd.Swimming[k] && !(bPrev && (S.PAirborne[k] || S.PSwimming[k])))
 		{
-			Vel = FVector((Wd.X[k] - S.PX[k]) * 100.0, (Wd.Y[k] - S.PY[k]) * 100.0, (Wd.Z[k] - S.PZ[k]) * 100.0) / kDecisionS;
-			if (!Wd.Airborne[k] && !Wd.Swimming[k])
-			{
-				Vel.Z = 0.0;
-			}
+			Vel.Z = 0.0;
 		}
 		const int32 A = Wd.Action[k];
 		const FVis* V = FindVis(S.Species[static_cast<size_t>(Sp)].Id);
 		EEcoSpeciesActivity Act = EEcoSpeciesActivity::Vigilant;
-		if (Now < B->AttackUntil)
+		if (bPrev && S.PSwimming[k] != Wd.Swimming[k])
+		{
+			Act = Wd.Swimming[k] ? EEcoSpeciesActivity::EnterWater : EEcoSpeciesActivity::ExitWater;
+		}
+		else if (bPrev && S.PAirborne[k] != Wd.Airborne[k])
+		{
+			Act = Wd.Airborne[k] ? EEcoSpeciesActivity::Takeoff : EEcoSpeciesActivity::Land;
+		}
+		else if (Now < B->AttackUntil)
 		{
 			Act = EEcoSpeciesActivity::Attack;
 		}
 		else if (Wd.Airborne[k])
 		{
-			Act = A == EcoR10::ActDown ? EEcoSpeciesActivity::Land : EEcoSpeciesActivity::Fly;
+			Act = EEcoSpeciesActivity::Fly;
 		}
 		else if (Wd.Swimming[k])
 		{
@@ -1550,11 +1661,7 @@ void UEcoR10DemoSubsystem::SyncBodies(double Alpha, float DeltaTime)
 		{
 			Act = (V && V->bMeat) ? EEcoSpeciesActivity::Eat : EEcoSpeciesActivity::Graze;
 		}
-		else if (A == EcoR10::ActBurst)
-		{
-			Act = EEcoSpeciesActivity::Pounce;
-		}
-		else if (A >= EcoR10::ActFast0 && A < EcoR10::ActFast0 + 8)
+		else if (Wd.BurstNow[k] || (A >= EcoR10::ActFast0 && A < EcoR10::ActFast0 + 8))
 		{
 			Act = EEcoSpeciesActivity::Travel;
 		}
@@ -1565,10 +1672,6 @@ void UEcoR10DemoSubsystem::SyncBodies(double Alpha, float DeltaTime)
 		else if (A == EcoR10::ActHide)
 		{
 			Act = EEcoSpeciesActivity::ShelterHold;
-		}
-		else if (A == EcoR10::ActUp)
-		{
-			Act = EEcoSpeciesActivity::Takeoff;
 		}
 		if (AEcoCreatureRepresentationActor* Rep = B->Rep.Get())
 		{
@@ -1589,9 +1692,11 @@ void UEcoR10DemoSubsystem::SyncBodies(double Alpha, float DeltaTime)
 			Vs.NormalizedHealth = Hp;
 			Vs.NormalizedEnergy = static_cast<float>(FMath::Clamp(Wd.E[k], 0.0, 1.0));
 			Vs.bEating = A == EcoR10::ActEat;
-			Vs.bPursuingPrey = A == EcoR10::ActBurst;
+			Vs.bPursuingPrey = Wd.BurstNow[k] != 0;
 			Vs.Activity = Act;
 			Vs.FocusYawDegrees = static_cast<float>(Yaw);
+			Vs.bHasFacing = true;
+			Vs.FacingYawDegrees = static_cast<float>(FMath::UnwindDegrees(Yaw));
 			Vs.bDiscontinuity = B->bSnap;
 			B->bSnap = false;
 			Rep->ConsumeVisualState(Vs, DeltaTime);
@@ -1713,7 +1818,22 @@ void UEcoR10DemoSubsystem::PickSubject(int32 Species, int32 Dir)
 	}
 	S.CamSpecies = Sp;
 	const TArray<int32> L = AliveOf(Sp);
-	S.CamUid = L.IsEmpty() ? 0 : Wd.Uid[static_cast<size_t>(L[0])];
+	int32 Subject = L.IsEmpty() ? INDEX_NONE : L[0];
+	if (S.bCamGaitView && Subject != INDEX_NONE)
+	{
+		double BestSpeedSquared = 0.0;
+		for (int32 Slot : L)
+		{
+			const size_t Index = static_cast<size_t>(Slot);
+			const double SpeedSquared = FMath::Square(Wd.Vx[Index]) + FMath::Square(Wd.Vy[Index]);
+			if (SpeedSquared > BestSpeedSquared)
+			{
+				BestSpeedSquared = SpeedSquared;
+				Subject = Slot;
+			}
+		}
+	}
+	S.CamUid = Subject == INDEX_NONE ? 0 : Wd.Uid[static_cast<size_t>(Subject)];
 	S.bTop = false;
 	S.bFree = false;
 	S.CamLostAt = -1.0;
@@ -1892,8 +2012,28 @@ void UEcoR10DemoSubsystem::UpdateCamera(float DeltaTime)
 		S.CamYaw = S.CamYaw + FMath::FindDeltaAngleDegrees(S.CamYaw, Yaw) * (1.0 - FMath::Exp(-1.5 * DeltaTime));
 	}
 	const double Dist = 900.0 * S.Zoom * SizeK;
-	const FRotator R(-25.0, S.CamYaw + 30.0, 0.0);
+	const FRotator R(S.bCamGaitView ? -18.0 : -25.0, S.CamYaw + (S.bCamGaitView ? 72.0 : 30.0), 0.0);
 	FVector Eye = S.CamFocus - R.Vector() * Dist;
+	if (Slot >= 0 && Wd.Swimming[static_cast<size_t>(Slot)])
+	{
+		// Film the swimming rig from inside the water when there is room for the camera.
+		// In the shallows keep the normal shore view instead of forcing the camera underground.
+		const FVector WaterView = S.CamFocus - R.Vector() * (Dist * 0.55);
+		const double X = (WaterView.X - S.X0) / 100.0;
+		const double Y = (WaterView.Y - S.Y0) / 100.0;
+		if (Wd.Inside(X, Y))
+		{
+			const size_t Cell = Wd.Cell(X, Y);
+			if (Wd.DepthAt(Cell) > 0.45)
+			{
+				const double Bed = S.Z0 + Wd.GBed[Cell] * 100.0;
+				const double Surface = S.Z0 + Wd.SurfaceAt(Cell) * 100.0;
+				Eye = FVector(WaterView.X, WaterView.Y, FMath::Clamp(WaterView.Z, Bed + 12.0, Surface - 12.0));
+				Camera->SetActorLocationAndRotation(Eye, (S.CamFocus - Eye).Rotation());
+				return;
+			}
+		}
+	}
 	const double G = GroundCm(Eye.X, Eye.Y, Eye.Z - 1000.0);
 	Eye.Z = FMath::Max(Eye.Z, G + 150.0);
 	Camera->SetActorLocationAndRotation(Eye, (S.CamFocus - Eye).Rotation());
@@ -1929,6 +2069,7 @@ void UEcoR10DemoSubsystem::TickCapture(float DeltaTime)
 		}
 		IStreamingManager::Get().StreamAllResources(5.0f);
 		S.CaptureClock = 0.0;
+		S.NextCycleAt = Now + FMath::Max(1.0f, S.CamCycle);
 		IFileManager::Get().MakeDirectory(*S.CaptureDir, true);
 		UE_LOG(LogEcoR10Demo, Log, TEXT("[EcoR10Demo] 녹화 시작 → %s (%.0f fps, %.1f 초)"), *S.CaptureDir, S.CaptureFps, S.CaptureSeconds);
 	}

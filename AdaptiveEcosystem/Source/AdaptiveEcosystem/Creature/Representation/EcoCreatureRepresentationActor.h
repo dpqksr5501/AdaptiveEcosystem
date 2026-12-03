@@ -80,6 +80,7 @@ public:
     float SwimPitchLimit = 0.f;
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Creature|Visual") bool bAlwaysSwimming = false;
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Creature|Visual") bool bSoftenAbruptFacing = false;
+    bool bUseTravelDrivenGait = false;
 	/** Speed x signed turning, not strafing direction. Positive UE yaw is a right turn. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Creature|Animation", meta=(ClampMin="1")) float FullTurnRateDegrees = 180.0f;
 	UPROPERTY(BlueprintReadOnly, Transient, Category="Creature|Animation") float VisualTurnAmount = 0.0f;

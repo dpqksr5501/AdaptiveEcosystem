@@ -1,6 +1,7 @@
 #include "Creature/Representation/EcoCreatureAnimInstance.h"
 #include "Creature/Representation/EcoCreatureRepresentationActor.h"
 #include "Creature/Representation/EcoCreatureAnimationProfile.h"
+#include "Animation/BlendSpace.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
@@ -24,10 +25,11 @@ void UEcoCreatureAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 {
 	Super::NativeUpdateAnimation(DeltaSeconds);
 	const auto* Visual = Cast<AEcoCreatureRepresentationActor>(GetOwningActor());
+    auto* Mesh = GetSkelMeshComponent();
     ImmatureProportionAlpha=Visual&&Visual->bBound?1-Visual->VisualState.Maturity:0;
 	bAlive = Visual && Visual->bBound && Visual->VisualState.bAlive;
     const float GroundSpeed = bAlive ? Visual->VisualState.Velocity.Size2D() / FMath::Max(.65f, Visual->VisualState.BodyScale) : 0.f;
-    const float GaitSpeed = bAlive && Visual->bSoftenAbruptFacing && !Visual->bAlwaysSwimming
+    const float GaitSpeed = bAlive && Visual->bSoftenAbruptFacing && !Visual->bAlwaysSwimming && !Visual->bUseTravelDrivenGait
         ? GroundSpeed * FMath::GetMappedRangeValueClamped(FVector2D(45., 135.), FVector2D(1., .18), FMath::Abs(Visual->DirectionDegrees))
         : GroundSpeed;
     SpeedCmPerSecond = !bAlive || Visual->VisualState.bDiscontinuity ? GroundSpeed
@@ -41,7 +43,9 @@ void UEcoCreatureAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
     int32 Desired = 0;
     const auto* Profile = Visual ? Visual->AnimationProfile.Get() : nullptr;
     const float StationarySpeed = Profile ? Profile->StationarySpeed : 40.f;
-    const float MoveThreshold = StationarySpeed * (!bAlive || Visual->VisualState.bDiscontinuity
+    const bool bGroundTravel = bAlive && Visual->bUseTravelDrivenGait && !Visual->bAlwaysSwimming
+        && !(Activity >= EEcoSpeciesActivity::Takeoff && Activity <= EEcoSpeciesActivity::ExitWater);
+    const float MoveThreshold = (bGroundTravel ? FMath::Min(StationarySpeed, 8.f) : StationarySpeed) * (!bAlive || Visual->VisualState.bDiscontinuity
         ? 1.f : bLocomotionActive ? .85f : 1.15f);
     bLocomotionActive = bAlive && GroundSpeed > MoveThreshold;
     const bool MovingAlert = bLocomotionActive && Activity == EEcoSpeciesActivity::AlertGraze;
@@ -59,7 +63,8 @@ void UEcoCreatureAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
             Desired = int32(EEcoPresentationPose::Takeoff) + int32(Activity) - int32(EEcoSpeciesActivity::Takeoff);
         else if(Activity==EEcoSpeciesActivity::Sleep) Desired=5;
         else if(Activity==EEcoSpeciesActivity::Freeze) Desired=4;
-        else if(Activity==EEcoSpeciesActivity::Attack||Activity==EEcoSpeciesActivity::Pounce) Desired=6;
+        else if((Activity==EEcoSpeciesActivity::Attack||Activity==EEcoSpeciesActivity::Pounce)
+            && !(bGroundTravel && bLocomotionActive)) Desired=6;
         else if (!bLocomotionActive) {
             // The pig uses its unused Freeze slot for a distinct stationary rooting clip.
             if (Activity == EEcoSpeciesActivity::Forage && Visual->VisualSpeciesId == TEXT("Pig")) Desired = 4;
@@ -74,6 +79,34 @@ void UEcoCreatureAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
         }
     }
     const bool bTurning = bLocomotionActive && Desired == 0;
+    const bool bUseTravelGait = bGroundTravel && bTurning;
+    if (Mesh && Visual && Visual->bUseTravelDrivenGait)
+    {
+        float Rate = 1.f;
+        if (bUseTravelGait)
+        {
+            // Below the first moving blend sample, play the walk cycle more slowly.
+            // Blending toward a stationary pose at those speeds shrinks the stride.
+            SpeedCmPerSecond = GroundSpeed;
+            if (Profile && Profile->Locomotion)
+            {
+                float FirstMovingSample = TNumericLimits<float>::Max();
+                for (const FBlendSample& Sample : Profile->Locomotion->GetBlendSamples())
+                {
+                    if (Sample.Animation && Sample.SampleValue.X > 0.)
+                    {
+                        FirstMovingSample = FMath::Min(FirstMovingSample, float(Sample.SampleValue.X));
+                    }
+                }
+                if (GroundSpeed < FirstMovingSample && FirstMovingSample < TNumericLimits<float>::Max())
+                {
+                    SpeedCmPerSecond = FirstMovingSample;
+                    Rate = FMath::Clamp(GroundSpeed / FirstMovingSample, .05f, 1.f);
+                }
+            }
+        }
+        Mesh->GlobalAnimRateScale = Rate;
+    }
     // At an about-face the signed yaw error can wrap. Lead with the visible turn in that range.
     const double HeadingWeight = Visual && Visual->bSoftenAbruptFacing
         ? FMath::GetMappedRangeValueClamped(FVector2D(120., 170.), FVector2D(1., 0.), FMath::Abs(DirectionDegrees)) : 1.;
@@ -81,11 +114,10 @@ void UEcoCreatureAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
     const double HeadYaw = bTurning ? FMath::Clamp(HeadingLead + TurnAmount * 6., -24., 24.) : 0.;
     TurnHeadRotation.Yaw = FMath::FInterpTo(TurnHeadRotation.Yaw, HeadYaw, DeltaSeconds, 13.);
     PoseAgeSeconds += FMath::Max(0.f,DeltaSeconds);
-    if(Desired!=AnimationIndex && (Desired==8||(Desired==2&&FreshCue)||PoseAgeSeconds>=(Profile?Profile->MinimumPoseHoldSeconds:0))) {
+    if(Desired!=AnimationIndex && (bUseTravelGait||Desired==8||(Desired==2&&FreshCue)||PoseAgeSeconds>=(Profile?Profile->MinimumPoseHoldSeconds:0))) {
         AnimationIndex=Desired;PoseAgeSeconds=0;
     }
 
-    auto* Mesh=GetSkelMeshComponent();
     const auto* Viewer=UGameplayStatics::GetPlayerController(GetWorld(),0);
     const bool NearViewer=Viewer&&Visual&&FVector::DistSquared(Viewer->GetFocalLocation(),Visual->GetActorLocation())<FMath::Square(3000.f);
     const bool Standing=AnimationIndex==0||AnimationIndex==1||AnimationIndex==2||AnimationIndex==4;
