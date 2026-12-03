@@ -182,3 +182,7 @@ R9 다종(사슴·늑대·멧돼지·물소·표범·여우) 파이썬 학습을
 ## 20. 2026-12-02 최신 확장 섬 작업 기준
 
 생태계 개발·실행 검증·새 촬영은 `/Game/Map/LV_IslandExpansion_WP`에서 시작한다. 기존 소유 섬의 시험은 이력과 재현에 사용한다. 확장 섬의 일반 Play는 서버 권위 개체군·유전 형질을 사용한다. R10 학습 두뇌의 단독 시연과 자동 보충 없는 비교는 [최신 확장 섬의 실행과 움직임 검증](AdaptiveEcosystem/Docs/Team/EXPANSION_ISLAND_RUNTIME_20261202.md)을 따른다. 독립된 R10 개체군은 일반 Play의 개체와 저장·네트워크 경로를 공유하지 않는다.
+
+## 21. 2026-12-03 최종 통합 및 검증 기준
+
+`wonkii/jwj_1202`와 `origin/Branch_Sinhyeok`(R10 환경 적응·가뭄 두뇌 교체 C++) 통합 후 Python R10 테스트 26건, UE 5.8 직접 UBT, 전체 자동화 432건(실패 0), 확장 섬 Dedicated+2Client+체크포인트 왕복·거절, 무개입/무해방문/반복사냥·건조/강우·R10 가뭄 자동 교체 비교, 식생 네트워크 및 보행 감사를 수행했다. 상세 수치·잔여 이슈·발표 가이드는 [최종 통합 및 검증 보고서](AdaptiveEcosystem/Docs/Team/FINAL_VERIFICATION_REPORT_20261203.md)를 따른다.

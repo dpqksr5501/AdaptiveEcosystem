@@ -1,5 +1,7 @@
 # 프로젝트 공통 맥락과 작업 시작 안내
 
+**2026-12-03 최종 통합 및 검증 기준.** `wonkii/jwj_1202`·`origin/Branch_Sinhyeok`(R10 가뭄 교체 C++) 통합 및 `/Game/Map/LV_IslandExpansion_WP` 기준 자동화 432건·멀티플레이·저장/복원·조건 비교·잔여 이슈는 [최종 통합 및 검증 보고서](Team/FINAL_VERIFICATION_REPORT_20261203.md)를 따른다.
+
 **2026-12-02 최신 확장 섬 작업 기준.** 생태계 개발, 실제 실행 검증, 새 촬영은 `/Game/Map/LV_IslandExpansion_WP`를 사용한다. [일반 Play의 개체군과 R10 학습 두뇌 시험](Team/EXPANSION_ISLAND_RUNTIME_20261202.md)에 근거, 모드별 실행 방법과 이동·자세 검증을 기록한다.
 
 **MMORPG 생태계·플레이어 공존.** 플레이어가 관찰·이동·사냥·자원 이용을 통해 자율 생태계에 참여하고, 그 결과가 개체 기억·지역과 먹이망·다음 세대의 유전 형질에 서로 다른 속도로 나타나는 게임을 만든다. 공통 계약은 16종을 대상으로 한다. 첫 검증은 사슴·늑대의 자연 출생 → 실제 신체 능력과 조우 → 생존·번식 → 후손 분포이며, 표범·물소, 멧돼지·여우를 이어 6종으로 넓힌다. 학습팀의 6종 팩과 저장 섬의 실제 실행기는 인수·검증 범위를 구분한다. [공존·세대 적응 설계와 조사 자료](Architecture/MMORPG_ECOSYSTEM_ADAPTATION_DESIGN_20261122.md) · [UE 5.8 표현·가상 본·플러그인 검토](Architecture/UNREAL_HERITABLE_MORPHOLOGY_GUIDE_20261122.md)
